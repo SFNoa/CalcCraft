@@ -843,7 +843,16 @@ export function PracticeQuestionCard({
                 setFillResult(null);
               }
             }}
-            placeholder={question.inputPlaceholder}
+            placeholder={
+              question.inputPlaceholder ??
+              (question.evalSpec?.kind === 'interval'
+                ? '输入区间，注意开闭端点，如 (a, b] 或 [a, b)'
+                : question.evalSpec?.kind === 'antiderivative'
+                  ? '输入原函数表达式，别忘了 +C（支持 fenshu / genhao / ln 等补全）'
+                  : question.evalSpec?.kind === 'expression'
+                    ? '输入解析式（支持 fenshu / genhao / ln / pi 等补全）'
+                    : '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）')
+            }
             disabled={aiBusy}
             onSubmitShortcut={handleCheckFill}
           />

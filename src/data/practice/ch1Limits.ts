@@ -175,7 +175,7 @@ export const CH1_LIMITS_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{3}{2}`,
     acceptedAnswers: [String.raw`\frac{3}{2}`, '3/2', '1.5'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 3/2',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '该极限为 ',
       { tex: String.raw`\infty - \infty` },
@@ -207,7 +207,7 @@ export const CH1_LIMITS_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`e^6`,
     acceptedAnswers: [String.raw`e^6`, String.raw`e^{6}`, 'exp(6)'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 e^6',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '底数 ',
       { tex: String.raw`\frac{x+2}{x-1} = 1 + \frac{3}{x-1} \to 1` },
@@ -241,7 +241,7 @@ export const CH1_LIMITS_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{2}{3}`,
     acceptedAnswers: [String.raw`\frac{2}{3}`, '2/3'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 2/3',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '当 ',
       { tex: String.raw`x \to 0` },
@@ -315,7 +315,7 @@ export const CH1_LIMITS_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{1}{3}`,
     acceptedAnswers: [String.raw`\frac{1}{3}`, '1/3'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 1/3',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '分母为 ',
       { tex: String.raw`x^3` },
@@ -481,7 +481,7 @@ export const CH1_LIMITS_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`6`,
     acceptedAnswers: ['6', '6.0'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '输入一个常数',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '函数在 ',
       { tex: String.raw`x = 0` },

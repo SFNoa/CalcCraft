@@ -137,7 +137,7 @@ export const CH4_SERIES_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`(0, 1]`,
     acceptedAnswers: ['(0, 1]', '(0,1]', String.raw`(0,1]`],
     evalSpec: { kind: 'interval' },
-    inputPlaceholder: '如：(0, 1]',
+    inputPlaceholder: '输入区间，注意开闭端点，如 (a, b] 或 [a, b)',
     solutionSegments: [
       '当 ',
       { tex: String.raw`p \le 0` },
@@ -185,7 +185,7 @@ export const CH4_SERIES_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{1}{2}`,
     acceptedAnswers: [String.raw`\frac{1}{2}`, '1/2', '0.5'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '如：1/2',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '记系数 ',
       { tex: String.raw`a_n = \frac{2^n}{n}` },
@@ -217,7 +217,7 @@ export const CH4_SERIES_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`[-2, 4)`,
     acceptedAnswers: ['[-2, 4)', '[-2,4)', String.raw`[-2,4)`],
     evalSpec: { kind: 'interval' },
-    inputPlaceholder: '如：[-2, 4)',
+    inputPlaceholder: '输入区间，注意开闭端点，如 (a, b] 或 [a, b)',
     solutionSegments: [
       '令 ',
       { tex: String.raw`u = x - 1` },
@@ -429,7 +429,7 @@ export const CH4_SERIES_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`2e`,
     acceptedAnswers: ['2e', '2*e', String.raw`2\mathrm{e}`],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '如：2e',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '方法一（拆项）：将分子拆为 ',
       { tex: String.raw`n + 1` },
@@ -787,7 +787,7 @@ export const CH4_SERIES_QUESTIONS: readonly PracticeQuestion[] = [
       '-4/pi',
     ],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '如：-4/pi',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '对 ',
       { tex: String.raw`[0, \pi]` },

@@ -129,7 +129,7 @@ export const CH2_DIFF_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{1}{2}`,
     acceptedAnswers: [String.raw`\frac{1}{2}`, '1/2', '0.5'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 1/2',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '应用复合函数链式法则与 ',
       { tex: String.raw`(\arctan u)' = \frac{1}{1+u^2}` },
@@ -168,7 +168,7 @@ export const CH2_DIFF_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`1`,
     acceptedAnswers: ['1', '1.0'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '输入一个常数',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '两边取自然对数得 ',
       { tex: String.raw`\ln y = \sin x \ln x` },
@@ -213,7 +213,7 @@ export const CH2_DIFF_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`-\frac{1}{e}`,
     acceptedAnswers: [String.raw`-\frac{1}{e}`, '-1/e', String.raw`-e^{-1}`, '-e^(-1)'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 -1/e',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '先将 ',
       { tex: String.raw`x = 0` },
@@ -539,7 +539,7 @@ export const CH2_DIFF_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`-\frac{1}{12}`,
     acceptedAnswers: [String.raw`-\frac{1}{12}`, '-1/12'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 -1/12',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '分母为 ',
       { tex: String.raw`x^4` },
@@ -920,7 +920,7 @@ export const CH2_DIFF_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{1}{e}`,
     acceptedAnswers: [String.raw`\frac{1}{e}`, '1/e', String.raw`e^{-1}`, 'e^(-1)'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 1/e',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '求导得 ',
       { tex: String.raw`f'(x) = (1 - x)e^{-x}` },
@@ -969,7 +969,7 @@ export const CH2_DIFF_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`4`,
     acceptedAnswers: ['4', '4.0'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '输入一个常数',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '多项式除法分离整式部分：',
       { tex: String.raw`y = \frac{(x - 1)(x + 3) + 6}{x - 1} = x + 3 + \frac{6}{x - 1}` },
@@ -1017,7 +1017,7 @@ export const CH2_DIFF_QUESTIONS: readonly PracticeQuestion[] = [
       '1/(2*sqrt(2))',
     ],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '例如 sqrt(2)/4',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '由 ',
       { tex: String.raw`y' = x` },

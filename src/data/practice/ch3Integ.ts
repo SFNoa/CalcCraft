@@ -82,7 +82,7 @@ export const CH3_INTEG_QUESTIONS: readonly PracticeQuestion[] = [
       variable: 'x',
       samplePoints: [-1, 0, 0.5, 1],
     },
-    inputPlaceholder: '如：arctan(e^x)+C',
+    inputPlaceholder: '输入原函数表达式，别忘了 +C（支持 fenshu / genhao / ln 等补全）',
     solutionSegments: [
       '将 ',
       { tex: String.raw`e^x\,\mathrm{d}x` },
@@ -170,7 +170,7 @@ export const CH3_INTEG_QUESTIONS: readonly PracticeQuestion[] = [
       variable: 'x',
       samplePoints: [-1, 0, 0.5, 1, 2],
     },
-    inputPlaceholder: '如：(x^2+1)/2*arctan(x) - x/2 + C',
+    inputPlaceholder: '输入原函数表达式，别忘了 +C（支持 fenshu / genhao / ln 等补全）',
     solutionSegments: [
       '按「反对幂指三」顺序取 ',
       { tex: String.raw`u = \arctan x` },
@@ -214,7 +214,7 @@ export const CH3_INTEG_QUESTIONS: readonly PracticeQuestion[] = [
       variable: 'x',
       samplePoints: [0.25, 1, 2, 4],
     },
-    inputPlaceholder: '如：2*sqrt(x) - 2*ln(1+sqrt(x)) + C',
+    inputPlaceholder: '输入原函数表达式，别忘了 +C（支持 fenshu / genhao / ln 等补全）',
     solutionSegments: [
       '作根式代换 ',
       { tex: String.raw`t = \sqrt{x}` },
@@ -374,7 +374,7 @@ export const CH3_INTEG_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`2\pi`,
     acceptedAnswers: [String.raw`2\pi`, '2pi', '2*pi'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '如：2pi 或 2\\pi',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '积分区间 ',
       { tex: String.raw`[-2, 2]` },
@@ -445,7 +445,7 @@ export const CH3_INTEG_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{8}{15}`,
     acceptedAnswers: [String.raw`\frac{8}{15}`, '8/15'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '如：8/15',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '由华里士公式（点火公式），当指数 ',
       { tex: String.raw`n = 5` },
@@ -729,7 +729,7 @@ export const CH3_INTEG_QUESTIONS: readonly PracticeQuestion[] = [
       '2*pi/15',
     ],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '如：2pi/15',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '联立 ',
       { tex: String.raw`x^2 = x` },
@@ -773,7 +773,7 @@ export const CH3_INTEG_QUESTIONS: readonly PracticeQuestion[] = [
     answerTex: String.raw`\frac{14}{3}`,
     acceptedAnswers: [String.raw`\frac{14}{3}`, '14/3'],
     evalSpec: { kind: 'constant' },
-    inputPlaceholder: '如：14/3',
+    inputPlaceholder: '输入数值结果（支持分数 a/b、根号 genhao、pi、e 等补全）',
     solutionSegments: [
       '先求导得 ',
       { tex: String.raw`y' = \sqrt{x}` },
