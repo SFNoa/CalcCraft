@@ -1,6 +1,6 @@
-# CalcCraft（高数直觉实验室 & 期末实战演练）技术架构设计
+# CalcCraft（高数直觉实验室 · 刷题练兵场 · 期末实战演练）技术架构设计
 
-> 本文档完整同步当前 **CalcCraft** 工程架构，涵盖两大同级顶层空间（**直觉实验室** ⇄ **期末实战演练**）、核心 TypeScript 数据模型、KaTeX 零漏码安全渲染管线、加权抽题与冷却算法、BYOK AI 助教多轮上下文协议、HTML5 Canvas 视觉沙盒及 Windows/手机局域网一键启动方案。
+> 本文档完整同步当前 **CalcCraft** 工程架构，涵盖三大同级顶层空间（**直觉实验室** ⇄ **刷题练兵场** ⇄ **期末实战演练**）、核心 TypeScript 数据模型、KaTeX 零漏码安全渲染管线、自研 IDE 数学编辑器与本地数学等价判分引擎、BYOK AI 助教多轮上下文与多模态手写识图批改协议、HTML5 Canvas 视觉沙盒及 Cloudflare Workers + D1 多端云同步方案。
 
 ---
 
@@ -22,7 +22,7 @@
 
 ## 2. 顶层信息架构与目录结构
 
-### 2.1 两大同级顶层空间（`AppWorkspace = 'lab' | 'exam'`）
+### 2.1 三大同级顶层空间（`AppWorkspace = 'lab' | 'practice' | 'exam'`）
 
 - **直觉实验室（`lab` · 打基础、建直觉）**
   1. **公式条件反射道场（`drill`）**：50 条纯基础公式（4 大分类）+ 用户自定义公式卡片，支持四选一、闪卡、熟练度矩阵。
@@ -30,6 +30,10 @@
      - **母题多步拆解（8 题）**：多步交互决策 + 实时推导日志 + 单题共享上下文 AI 判题与追问。
      - **秒杀技巧库（15 招 + 自定义技巧）**：4 大专题图鉴速览（支持遮盖答案自测）+ 互动速练（四选一 / 闪卡 / AI 自由口述）。
   3. **视觉直觉沙盒（`sandbox`）**：HTML5 Canvas 定积分黎曼和 + 泰勒多项式逼近。
+- **刷题练兵场（`practice` · 同步教材练公式、攻错题）**
+  1. **专题刷题（`bank`）**：严格对齐教材全 4 章目录（第 1 章 函数、极限及连续性 14 题 / 第 2 章 一元函数微分学 18 题 / 第 3 章 一元函数积分学 18 题 / 第 4 章 无穷级数含 Fourier 级数 14 题，合计 **64 题**：26 选择 + 24 填空 + 14 解答），支持按章、按小节（`1.1`~`4.6`）、按题型与难度筛选，并内置**直觉实验室薄弱公式/技巧定向巩固推题**。
+  2. **专属错题本（`mistakes`）**：自动收录答错/未满分题并支持手动收藏，记录错因标签（公式记混/计算粗心/思路卡壳/漏条件边界）与复盘笔记，附带关联实验室公式/技巧直达卡片，支持「错题专练」与重做全对自动攻克归档（全量同步至 D1）。
+  3. **IDE 数学编辑器 & 拍照识图批改**：填空题/解答题均支持中/英/拼音触发 IDE 候选补全（如 `genhao`/`sqrt`/`squa`/`根号`/`n次根`/`fenshu`/`jifen`）+ `Tab` 槽位跳转 + 实时 KaTeX 预览与根号/分式范围提示；填空题本地数学等价引擎离线秒判（并提醒漏写 `+C`）+ 可选 AI 复核；解答题支持浏览器端照片压缩上传 + 多模态视觉模型「一键拍照直接批改」与「OCR 转公式填入编辑器」，未配 AI 时可降级为分步采分点解析与自评。
 - **期末实战演练（`exam` · 刷真题、冲高分）**
   1. **期末真题大厅（`bank`）**：10 道真实高校《高等数学（上）》期末大题（满卷 100 分，按计算大题 / 应用大题 / 证明大题分类），支持逐步拆解、按步计分与 AI 自由作答。
   2. **全真模拟小卷（`mock`）**：4 套抽题预设（5 题标准全真卷 / 4 题计算速通卷 / 4 题压轴冲刺卷 / 10 题 100 分全卷），含可暂停计时器、考场成绩单与薄弱考点诊断。
@@ -73,24 +77,31 @@ math_learn/
     │
     ├── types/
     │   ├── math.ts                    # CoreFormulaCategory, FormulaCategory, TrickTopicTag, RichTextSegment, FormulaItem
+    │   ├── practice.ts                # PracticeChapterId, PracticeQuestion(choice/fill/written), PracticeQuestionRecord, PRACTICE_CHAPTERS
     │   ├── trigger.ts                 # TriggerProblem, ExamSection, FinalExamProblem, computeExamProblemScore
     │   ├── sandbox.ts                 # RiemannRule, RiemannFunctionPreset, TaylorPreset
-    │   ├── storage.ts                 # AppWorkspace, AppTab, ExamSubTab, CalcCraftStorage, ExamProblemRecord, MockExamSummary
+    │   ├── storage.ts                 # AppWorkspace('lab'|'practice'|'exam'), AppTab, PracticeSubTab, ExamSubTab, CalcCraftStorage
     │   ├── sync.ts                    # SyncConfig, SyncMeta, SyncPayload, SyncStatus, BackupEnvelope
-    │   └── ai.ts                      # AiProviderPresetId, AiConfig, AiJudgeVerdict, AiJudgeResult, AiChatTurn
+    │   └── ai.ts                      # AiProviderPresetId, AiConfig(含独立识图视觉模型配置), EffectiveVisionConfig, AiJudgeResult
     │
     ├── data/                          # 静态结构化教学内容（全部 LaTeX 使用 String.raw，零 ** / $ 泄漏）
     │   ├── formulas.ts                # 50 条纯基础公式（常用求导14 + 等价无穷小12 + 麦克劳林9 + 基础积分15）
     │   ├── examTricks.ts              # 15 条做题秒杀技巧（极限与连续4 + 导数与微分3 + 中值定理2 + 积分技巧6）
     │   ├── triggerProblems.ts         # 8 道高频母题（24 步拆解）
     │   ├── finalExamProblems.ts       # 10 道真实高校期末大题（满卷 100 分，30 步拆解）+ 4 套模拟小卷抽题引擎
-    │   └── sandboxFunctions.ts        # 黎曼和 3 组函数 + 泰勒逼近 sin x / e^x 配置
+    │   ├── sandboxFunctions.ts        # 黎曼和 3 组函数 + 泰勒逼近 sin x / e^x 配置
+    │   └── practice/                  # 刷题练兵场 64 题教材同步题库（全 4 章，每题绑定关联公式/技巧 ID）
+    │       ├── index.ts               # PRACTICE_QUESTIONS 聚合与直觉实验室薄弱公式/技巧定向推题引擎
+    │       ├── ch1Limits.ts           # 第 1 章 函数、极限及连续性（14 题：6 选 + 5 填 + 3 解）
+    │       ├── ch2Diff.ts             # 第 2 章 一元函数微分学（18 题：7 选 + 7 填 + 4 解）
+    │       ├── ch3Integ.ts            # 第 3 章 一元函数积分学（18 题：7 选 + 7 填 + 4 解）
+    │       └── ch4Series.ts           # 第 4 章 无穷级数（14 题：6 选 + 5 填 + 3 解，含 Fourier 级数）
     │
     ├── hooks/
     │   ├── useTheme.ts                # 亮/暗色初始化与 DOM 类同步
     │   ├── useDeviceProfile.ts        # UA + 触控/视口终端分级（data-device="mobile" | "desktop"）
-    │   ├── useAppStorage.ts           # calccraft_state_v1 统一持久化、边界清洗、tk-* 无损迁移与云端替换接口
-    │   ├── useAiConfig.ts             # calccraft_ai_config_v1 BYOK 配置持久化（纯本地，绝不上传）
+    │   ├── useAppStorage.ts           # calccraft_state_v1 统一持久化（含 practice 错题与笔记）、边界清洗与云端替换
+    │   ├── useAiConfig.ts             # calccraft_ai_config_v1 BYOK 配置持久化（含视觉模型，纯本地绝不上传）
     │   ├── useCustomFormulas.ts       # calccraft_custom_cards_v1 自定义卡片持久化与公式/技巧自动分流
     │   ├── useCloudSync.ts            # 多端自动同步（防抖上传、切回前台拉取、409 自动合并重试、#sync 扫码配对与 JSON 导入导出）
     │   └── useCanvasSize.ts           # ResizeObserver + devicePixelRatio 高清适配 Hook
@@ -98,21 +109,31 @@ math_learn/
     ├── utils/
     │   ├── deviceProfile.ts           # User-Agent Client Hints / UA / 触控视口综合判定逻辑
     │   ├── weightedPicker.ts          # 平衡权重抽题（上限 3.0、3 题滚动冷却、未练优先、独立薄弱判定）
-    │   ├── syncMerge.ts               # 确定性无损深合并引擎（支持重置时间戳、卡片删除墓碑、无主题指纹与 JSON 备份解析）
+    │   ├── mathSnippets.ts            # IDE 数学补全词典（50+ 中/英/拼音片段）、Tab 槽位展开与大括号范围提示
+    │   ├── mathEquivalence.ts         # 本地离线数学等价判分引擎（安全递归下降 AST、多点采样、+C 检测与区间规范化）
+    │   ├── imageCompress.ts           # 浏览器端 Canvas 手写照片压缩（1280px JPEG，绝不入库 localStorage/D1）
+    │   ├── syncMerge.ts               # 确定性无损深合并引擎（含 practice 错题记录合并、重置时间戳、删除墓碑与无主题指纹）
     │   ├── parseAiMath.ts             # AI 与用户自定义输入混排解析器（逐段 KaTeX 校验与防漏码降级）
-    │   ├── aiJudge.ts                 # OpenAI 兼容请求、JSON 单反斜杠 LaTeX 修复、母题/技巧判题与追问、自定义卡 AI 补全
-    │   ├── validateTex.ts             # 全站 KaTeX 批量严格校验器（1,924 条公式零失败保障）
+    │   ├── aiJudge.ts                 # OpenAI 兼容请求（文本 + image_url 多模态）、手写 OCR、解答题采分点批改、填空复核与追问
+    │   ├── validateTex.ts             # 全站 KaTeX 批量严格校验器（2,973 条公式零失败保障）
     │   ├── mathEval.ts                # 黎曼和与泰勒多项式数值求值、动态展开式生成
     │   └── canvasCoords.ts            # 世界坐标 <-> 像素坐标映射、π 刻度网格与主题调色板
     │
     └── components/
         ├── common/
-        │   ├── AppShell.tsx           # 顶层「直觉实验室 ⇄ 期末实战演练」双工作台导航外壳（PC 侧栏 + 移动端顶/底栏 + 云同步状态入口）
+        │   ├── AppShell.tsx           # 顶层「直觉实验室 ⇄ 刷题练兵场 ⇄ 期末实战演练」三工作台导航外壳
         │   ├── SyncModal.tsx          # 多端云同步（配对二维码 / 同步码 / 隐私边界）+ 分享纯净链接 + 离线 JSON 导出/导入弹窗
-        │   ├── MathFormula.tsx        # 唯一底层 KaTeX 渲染出口
+        │   ├── MathFormula.tsx        # 唯一底层 KaTeX 渲染出口（支持 Auto-Fit 等比字号自适应）
         │   ├── RichMathText.tsx       # 静态结构化中英公式混排组件
         │   ├── AiMathText.tsx         # AI 动态回复安全数学渲染组件
         │   └── ThemeToggle.tsx        # 护眼亮/暗色切换按钮
+        │
+        ├── practice/                  # 刷题练兵场（顶层独立空间）
+        │   ├── PracticeView.tsx       # 专题刷题 / 错题本双视图、章节/小节/题型/难度筛选与实验室薄弱推题入口
+        │   ├── PracticeQuestionCard.tsx # 选择/填空/解答一体化交互卡、采分点批改、单题追问、实验室直达与错题复盘卡
+        │   ├── MathIdeEditor.tsx      # 自研 IDE 数学编辑器（中/英/拼音补全弹窗、Tab 槽位跳转、范围提示与实时 KaTeX 预览）
+        │   ├── HandwritingUploader.tsx # 手机拍照/选图/Ctrl+V 截图上传、Canvas 压缩、一键 AI 批改与 OCR 转入编辑器
+        │   └── MistakeNotebook.tsx    # 专属错题本（待攻克/已攻克归档、错因筛选、个人笔记与错题专练）
         │
         ├── drill/                     # 直觉实验室 · 公式道场
         │   ├── DrillView.tsx          # 4 分类筛选、四选一/闪卡切换、Combo 与覆盖度仪表盘
@@ -191,8 +212,8 @@ export interface FormulaItem {
 
 | `localStorage` Key | 职责 | 隔离优势 |
 | :--- | :--- | :--- |
-| `calccraft_state_v1` | 主题、`drill`（纯公式进度与连击）、`trigger.records`（母题通关）、`trigger.trickItems`（技巧熟练度）、`exam`（真题最高分与最近 20 次模拟卷历史） | 重置公式道场不影响技巧进度、期末成绩、自定义卡片或 API Key；支持历史 `tk-*` 进度自动无损迁移 |
-| `calccraft_ai_config_v1` | `presetId`、`baseUrl`、`apiKey`、`model` | **纯本地存储，绝不上传至云同步或导出至 JSON 备份**，分享给他人零额度风险 |
+| `calccraft_state_v1` | 主题、`drill`（纯公式进度与连击）、`trigger.records`（母题通关）、`trigger.trickItems`（技巧熟练度）、`practice.records`（刷题练兵场 64 题作答状态、错题本归档、错因标签与个人笔记，绝不存图片）、`exam`（真题最高分与最近 20 次模拟卷历史） | 重置公式道场不影响技巧进度、刷题错题本、期末成绩、自定义卡片或 API Key；支持历史 `tk-*` 进度与缺失 `practice` 分区的自动无损迁移 |
+| `calccraft_ai_config_v1` | `presetId`、`baseUrl`、`apiKey`、`model` 及独立视觉配置（`visionModel` / `visionBaseUrl` / `visionApiKey`） | **纯本地存储，绝不上传至云同步或导出至 JSON 备份**，分享给他人零额度风险 |
 | `calccraft_custom_cards_v1` | 用户创建的自定义公式与自定义秒杀技巧 | `useCustomFormulas` 按 `category` 自动分流至公式道场与秒杀技巧库 |
 | `calccraft_sync_config_v1` | `syncKey`、`lastSyncedAt`、`lastRevision`、`meta`（`drillResetAt`、`trickResetAt`、`deletedCustomIds`） | 独立管理多端云同步凭证与删除/重置墓碑，解绑时完整保留本地所有学习记录 |
 

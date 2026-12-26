@@ -5,6 +5,12 @@ import {
   type FormulaCategory,
   type TrickTopicTag,
 } from '../types/math';
+import {
+  MISTAKE_REASON_OPTIONS,
+  type MistakeReasonTag,
+  type PracticeLastStatus,
+  type PracticeQuestionRecord,
+} from '../types/practice';
 import type {
   CalcCraftStorage,
   ExamProblemRecord,
@@ -25,6 +31,7 @@ const VALID_CATEGORIES = new Set<string>([
   'exam_tricks',
 ]);
 const VALID_TRICK_TOPICS = new Set<string>(TRICK_TOPICS);
+const VALID_REASON_TAGS = new Set<string>(MISTAKE_REASON_OPTIONS.map((r) => r.id));
 
 export function createEmptySyncMeta(): SyncMeta {
   return {
@@ -139,6 +146,61 @@ function sanitizeMockSummary(raw: unknown): MockExamSummary | null {
   };
 }
 
+function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const attempts = Math.max(0, Math.floor(clampNum(obj.attempts, 0, 1_000_000, 0)));
+  const correctCount = Math.min(
+    attempts,
+    Math.max(0, Math.floor(clampNum(obj.correctCount, 0, 1_000_000, 0))),
+  );
+  const lastStatus: PracticeLastStatus =
+    obj.lastStatus === 'correct' ||
+    obj.lastStatus === 'partial' ||
+    obj.lastStatus === 'wrong' ||
+    obj.lastStatus === 'unattempted'
+      ? obj.lastStatus
+      : 'unattempted';
+  const maxScore =
+    typeof obj.maxScore === 'number' && Number.isFinite(obj.maxScore)
+      ? Math.max(1, Math.floor(clampNum(obj.maxScore, 1, 100, 10)))
+      : undefined;
+  const bestScore =
+    typeof obj.bestScore === 'number' && Number.isFinite(obj.bestScore)
+      ? Math.floor(clampNum(obj.bestScore, 0, maxScore ?? 100, 0))
+      : undefined;
+  const reasonTags: MistakeReasonTag[] = Array.isArray(obj.reasonTags)
+    ? Array.from(
+        new Set(
+          obj.reasonTags.filter(
+            (t): t is MistakeReasonTag =>
+              typeof t === 'string' && VALID_REASON_TAGS.has(t),
+          ),
+        ),
+      )
+    : [];
+  return {
+    attempts,
+    correctCount,
+    lastStatus,
+    ...(bestScore !== undefined ? { bestScore } : {}),
+    ...(maxScore !== undefined ? { maxScore } : {}),
+    ...(typeof obj.lastAnswerText === 'string' && obj.lastAnswerText.trim()
+      ? { lastAnswerText: obj.lastAnswerText.slice(0, 1200) }
+      : {}),
+    ...(typeof obj.lastFeedback === 'string' && obj.lastFeedback.trim()
+      ? { lastFeedback: obj.lastFeedback.slice(0, 800) }
+      : {}),
+    inMistakeBook: Boolean(obj.inMistakeBook),
+    mistakeResolved: Boolean(obj.mistakeResolved),
+    mistakeCount: Math.max(0, Math.floor(clampNum(obj.mistakeCount, 0, 100_000, 0))),
+    ...(obj.manualBookmarked ? { manualBookmarked: true } : {}),
+    reasonTags,
+    note: typeof obj.note === 'string' ? obj.note.slice(0, 500) : '',
+    updatedAt: Math.max(0, Math.floor(clampNum(obj.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0))),
+  };
+}
+
 export function sanitizeStorageSnapshot(
   raw: unknown,
   fallbackTheme: ThemeMode = 'light',
@@ -223,6 +285,20 @@ export function sanitizeStorageSnapshot(
     .filter((entry): entry is MockExamSummary => entry !== null)
     .slice(0, MAX_MOCK_HISTORY);
 
+  const rawPractice =
+    obj.practice && typeof obj.practice === 'object'
+      ? (obj.practice as Record<string, unknown>)
+      : {};
+  const rawPracticeRecords =
+    rawPractice.records && typeof rawPractice.records === 'object'
+      ? (rawPractice.records as Record<string, unknown>)
+      : {};
+  const practiceRecords: Record<string, PracticeQuestionRecord> = {};
+  for (const [id, entry] of Object.entries(rawPracticeRecords)) {
+    const clean = sanitizePracticeRecord(entry);
+    if (clean) practiceRecords[id] = clean;
+  }
+
   return {
     schemaVersion: 1,
     theme,
@@ -240,6 +316,9 @@ export function sanitizeStorageSnapshot(
     exam: {
       records: examRecords,
       mockHistory,
+    },
+    practice: {
+      records: practiceRecords,
     },
   };
 }
@@ -540,6 +619,57 @@ export function mergeCalcCraftStorage(
     .sort((a, b) => b.completedAt - a.completedAt)
     .slice(0, MAX_MOCK_HISTORY);
 
+  // Practice Arena records & mistake notebook deterministic merge
+  const localPracticeRecords = local.practice?.records ?? {};
+  const remotePracticeRecords = remote.practice?.records ?? {};
+  const practiceIds = new Set([
+    ...Object.keys(localPracticeRecords),
+    ...Object.keys(remotePracticeRecords),
+  ]);
+  const practiceRecords: Record<string, PracticeQuestionRecord> = {};
+  for (const id of practiceIds) {
+    const a = localPracticeRecords[id];
+    const b = remotePracticeRecords[id];
+    if (a && b) {
+      const newer = a.updatedAt >= b.updatedAt ? a : b;
+      const older = a.updatedAt >= b.updatedAt ? b : a;
+      const attempts = Math.max(a.attempts, b.attempts);
+      const correctCount = Math.min(attempts, Math.max(a.correctCount, b.correctCount));
+      const maxScore =
+        a.maxScore !== undefined || b.maxScore !== undefined
+          ? Math.max(a.maxScore ?? 0, b.maxScore ?? 0)
+          : undefined;
+      const bestScore =
+        a.bestScore !== undefined || b.bestScore !== undefined
+          ? Math.max(a.bestScore ?? 0, b.bestScore ?? 0)
+          : undefined;
+      practiceRecords[id] = {
+        attempts,
+        correctCount,
+        lastStatus: newer.lastStatus,
+        ...(bestScore !== undefined ? { bestScore } : {}),
+        ...(maxScore !== undefined ? { maxScore } : {}),
+        ...(newer.lastAnswerText ?? older.lastAnswerText
+          ? { lastAnswerText: newer.lastAnswerText ?? older.lastAnswerText }
+          : {}),
+        ...(newer.lastFeedback ?? older.lastFeedback
+          ? { lastFeedback: newer.lastFeedback ?? older.lastFeedback }
+          : {}),
+        inMistakeBook: newer.inMistakeBook,
+        mistakeResolved: newer.mistakeResolved,
+        mistakeCount: Math.max(a.mistakeCount, b.mistakeCount),
+        ...(newer.manualBookmarked ? { manualBookmarked: true } : {}),
+        reasonTags: newer.reasonTags.length > 0 ? [...newer.reasonTags] : [...older.reasonTags],
+        note: newer.note || older.note,
+        updatedAt: Math.max(a.updatedAt, b.updatedAt),
+      };
+    } else if (a) {
+      practiceRecords[id] = { ...a, reasonTags: [...a.reasonTags] };
+    } else if (b) {
+      practiceRecords[id] = { ...b, reasonTags: [...b.reasonTags] };
+    }
+  }
+
   return {
     schemaVersion: 1,
     // Keep current device's light/dark theme preference
@@ -558,6 +688,9 @@ export function mergeCalcCraftStorage(
     exam: {
       records: examRecords,
       mockHistory,
+    },
+    practice: {
+      records: practiceRecords,
     },
   };
 }
@@ -623,6 +756,7 @@ export function computeSyncFingerprint(payload: SyncPayload): string {
       drill: payload.state.drill,
       trigger: payload.state.trigger,
       exam: payload.state.exam,
+      practice: payload.state.practice,
       customCards: payload.customCards,
       meta: payload.meta,
     }),

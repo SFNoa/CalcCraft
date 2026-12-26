@@ -1,8 +1,12 @@
+import type { PracticeQuestionRecord } from './practice';
+
 export type ThemeMode = 'light' | 'dark';
 
-export type AppWorkspace = 'lab' | 'exam';
+export type AppWorkspace = 'lab' | 'practice' | 'exam';
 
 export type AppTab = 'drill' | 'trigger' | 'sandbox';
+
+export type PracticeSubTab = 'bank' | 'mistakes';
 
 export type ExamSubTab = 'bank' | 'mock';
 
@@ -58,6 +62,9 @@ export interface CalcCraftStorage {
   exam: {
     records: Record<string, ExamProblemRecord>;
     mockHistory: MockExamSummary[];
+  };
+  practice: {
+    records: Record<string, PracticeQuestionRecord>;
   };
 }
 

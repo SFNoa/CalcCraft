@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   KeyRound,
@@ -13,12 +16,14 @@ import {
 } from 'lucide-react';
 import {
   AI_PROVIDER_PRESETS,
+  getEffectiveVisionConfig,
   getPresetById,
   isAiConfigReady,
+  isVisionConfigReady,
   type AiConfig,
   type AiProviderPresetId,
 } from '../../types/ai';
-import { testAiConnection } from '../../utils/aiJudge';
+import { testAiConnection, testVisionConnection } from '../../utils/aiJudge';
 
 interface AiSettingsModalProps {
   open: boolean;
@@ -43,14 +48,22 @@ export function AiSettingsModal({
 }: AiSettingsModalProps) {
   const [draft, setDraft] = useState<AiConfig>(config);
   const [showKey, setShowKey] = useState(false);
+  const [showVisionKey, setShowVisionKey] = useState(false);
+  const [showVisionOverride, setShowVisionOverride] = useState(
+    Boolean(config.visionBaseUrl || config.visionApiKey),
+  );
   const [testState, setTestState] = useState<TestState>({ status: 'idle' });
+  const [visionTestState, setVisionTestState] = useState<TestState>({ status: 'idle' });
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (open) {
       setDraft(config);
       setShowKey(false);
+      setShowVisionKey(false);
+      setShowVisionOverride(Boolean(config.visionBaseUrl || config.visionApiKey));
       setTestState({ status: 'idle' });
+      setVisionTestState({ status: 'idle' });
     } else if (abortRef.current) {
       abortRef.current.abort();
       abortRef.current = null;
@@ -74,16 +87,43 @@ export function AiSettingsModal({
 
   const activePreset = getPresetById(draft.presetId);
   const canSubmit = isAiConfigReady(draft);
+  const effectiveVision = getEffectiveVisionConfig(draft);
+  const canTestVision = isVisionConfigReady(draft);
 
   const handleSelectPreset = (presetId: AiProviderPresetId) => {
     const preset = getPresetById(presetId);
     setTestState({ status: 'idle' });
+    setVisionTestState({ status: 'idle' });
     setDraft((prev) => ({
       ...prev,
       presetId,
       baseUrl: preset.id === 'custom' ? prev.baseUrl : preset.baseUrl,
       model: preset.id === 'custom' ? prev.model : preset.defaultModel,
+      visionModel: preset.id === 'custom' ? prev.visionModel : (preset.defaultVisionModel ?? ''),
     }));
+  };
+
+  const handleTestVision = async () => {
+    if (!canTestVision || visionTestState.status === 'testing') return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setVisionTestState({ status: 'testing' });
+
+    try {
+      const res = await testVisionConnection(draft, controller.signal);
+      setVisionTestState({ status: 'success', latencyMs: res.latencyMs });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      setVisionTestState({
+        status: 'error',
+        message: err instanceof Error ? err.message : '识图模型连接测试失败',
+      });
+    } finally {
+      abortRef.current = null;
+    }
   };
 
   const handleTest = async () => {
@@ -267,6 +307,145 @@ export function AiSettingsModal({
             />
           </div>
 
+          {/* Vision / Handwriting Model Section */}
+          <div className="space-y-2.5 rounded-xl border border-indigo-500/20 bg-indigo-500/[0.04] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Camera className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                  5. 拍照识图 / 视觉模型（手写解答题专用）
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={!canTestVision || visionTestState.status === 'testing'}
+                onClick={handleTestVision}
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-indigo-300 cursor-pointer"
+              >
+                {visionTestState.status === 'testing' ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <PlugZap className="h-3 w-3" />
+                )}
+                <span>测试识图</span>
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="ai-vision-model"
+                className="text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+              >
+                视觉模型名（留空将自动使用预设默认：{activePreset.defaultVisionModel || '无'}）
+              </label>
+              <input
+                id="ai-vision-model"
+                type="text"
+                value={draft.visionModel ?? ''}
+                onChange={(e) => {
+                  setVisionTestState({ status: 'idle' });
+                  setDraft((prev) => ({ ...prev, visionModel: e.target.value }));
+                }}
+                placeholder={
+                  activePreset.defaultVisionModel || 'qwen-vl-max / gemini-2.5-flash / gpt-4o-mini'
+                }
+                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:text-slate-100"
+              />
+              <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                {activePreset.visionNote ??
+                  '默认复用上方 Base URL 与 API Key；如需拍照批改请填写支持多模态识图的模型。'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowVisionOverride((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+            >
+              {showVisionOverride ? (
+                <ChevronUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {showVisionOverride
+                  ? '收起独立识图端点配置'
+                  : '单独指定识图接口与 Key（如主模型用 DeepSeek 时）'}
+              </span>
+            </button>
+
+            {showVisionOverride && (
+              <div className="space-y-2.5 border-t border-indigo-500/15 pt-2.5">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="ai-vision-url"
+                    className="text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    独立识图 Base URL（可选）
+                  </label>
+                  <input
+                    id="ai-vision-url"
+                    type="url"
+                    value={draft.visionBaseUrl ?? ''}
+                    onChange={(e) => {
+                      setVisionTestState({ status: 'idle' });
+                      setDraft((prev) => ({ ...prev, visionBaseUrl: e.target.value }));
+                    }}
+                    placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:text-slate-100"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="ai-vision-key"
+                      className="text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                    >
+                      独立识图 API Key（可选，仅存本地）
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowVisionKey((v) => !v)}
+                      className="text-[11px] text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                    >
+                      {showVisionKey ? '隐藏' : '显示'}
+                    </button>
+                  </div>
+                  <input
+                    id="ai-vision-key"
+                    type={showVisionKey ? 'text' : 'password'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={draft.visionApiKey ?? ''}
+                    onChange={(e) => {
+                      setVisionTestState({ status: 'idle' });
+                      setDraft((prev) => ({ ...prev, visionApiKey: e.target.value }));
+                    }}
+                    placeholder="留空则复用上方主 API Key"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+            )}
+
+            {visionTestState.status === 'success' && (
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  识图模型 <code className="font-mono">{effectiveVision.model}</code> 联通成功（
+                  {visionTestState.latencyMs} ms）
+                </span>
+              </div>
+            )}
+
+            {visionTestState.status === 'error' && (
+              <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] leading-relaxed text-rose-700 dark:text-rose-300">
+                <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{visionTestState.message}</span>
+              </div>
+            )}
+          </div>
+
           {/* Connection Test Feedback */}
           {testState.status === 'success' && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
@@ -286,9 +465,9 @@ export function AiSettingsModal({
           <div className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
             <span>
-              隐私说明：你的 API Key 仅保存在当前浏览器的{' '}
+              隐私说明：你的主 API Key 与独立识图 Key 均仅保存在当前浏览器的{' '}
               <code className="font-mono">localStorage</code>{' '}
-              中，由浏览器直接请求你填写的模型接口，不会经过任何第三方服务器。请勿在公共设备上勾选保存。
+              中，绝不会随云同步上传或导出到 JSON 备份。请勿在公共设备上保存。
             </span>
           </div>
         </div>

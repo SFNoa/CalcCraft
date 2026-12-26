@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  MISTAKE_REASON_OPTIONS,
+  type MistakeReasonTag,
+  type PracticeLastStatus,
+  type PracticeQuestionRecord,
+} from '../types/practice';
+import {
   STORAGE_KEY,
   type CalcCraftStorage,
   type ExamProblemRecord,
@@ -40,6 +46,75 @@ export function createDefaultStorage(theme: ThemeMode): CalcCraftStorage {
       records: {},
       mockHistory: [],
     },
+    practice: {
+      records: {},
+    },
+  };
+}
+
+const VALID_REASON_TAGS = new Set<string>(MISTAKE_REASON_OPTIONS.map((r) => r.id));
+
+function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const obj = raw as Record<string, unknown>;
+  const attempts = Math.max(0, Math.floor(clampNumber(obj.attempts, 0, 1_000_000, 0)));
+  const correctCount = Math.min(
+    attempts,
+    Math.max(0, Math.floor(clampNumber(obj.correctCount, 0, 1_000_000, 0))),
+  );
+  const lastStatus: PracticeLastStatus =
+    obj.lastStatus === 'correct' ||
+    obj.lastStatus === 'partial' ||
+    obj.lastStatus === 'wrong' ||
+    obj.lastStatus === 'unattempted'
+      ? obj.lastStatus
+      : 'unattempted';
+  const maxScore =
+    typeof obj.maxScore === 'number' && Number.isFinite(obj.maxScore)
+      ? Math.max(1, Math.floor(clampNumber(obj.maxScore, 1, 100, 10)))
+      : undefined;
+  const bestScore =
+    typeof obj.bestScore === 'number' && Number.isFinite(obj.bestScore)
+      ? Math.floor(clampNumber(obj.bestScore, 0, maxScore ?? 100, 0))
+      : undefined;
+  const reasonTags: MistakeReasonTag[] = Array.isArray(obj.reasonTags)
+    ? Array.from(
+        new Set(
+          obj.reasonTags.filter(
+            (t): t is MistakeReasonTag =>
+              typeof t === 'string' && VALID_REASON_TAGS.has(t),
+          ),
+        ),
+      )
+    : [];
+
+  return {
+    attempts,
+    correctCount,
+    lastStatus,
+    ...(bestScore !== undefined ? { bestScore } : {}),
+    ...(maxScore !== undefined ? { maxScore } : {}),
+    ...(typeof obj.lastAnswerText === 'string' && obj.lastAnswerText.trim()
+      ? { lastAnswerText: obj.lastAnswerText.slice(0, 1200) }
+      : {}),
+    ...(typeof obj.lastFeedback === 'string' && obj.lastFeedback.trim()
+      ? { lastFeedback: obj.lastFeedback.slice(0, 800) }
+      : {}),
+    inMistakeBook: Boolean(obj.inMistakeBook),
+    mistakeResolved: Boolean(obj.mistakeResolved),
+    mistakeCount: Math.max(
+      0,
+      Math.floor(clampNumber(obj.mistakeCount, 0, 100_000, 0)),
+    ),
+    ...(obj.manualBookmarked ? { manualBookmarked: true } : {}),
+    reasonTags,
+    note: typeof obj.note === 'string' ? obj.note.slice(0, 500) : '',
+    updatedAt: Math.max(
+      0,
+      Math.floor(clampNumber(obj.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0)),
+    ),
   };
 }
 
@@ -271,6 +346,22 @@ function loadStorage(): CalcCraftStorage {
       .filter((entry): entry is MockExamSummary => entry !== null)
       .slice(0, 20);
 
+    const rawPractice =
+      parsed.practice && typeof parsed.practice === 'object'
+        ? (parsed.practice as Record<string, unknown>)
+        : {};
+    const rawPracticeRecords =
+      rawPractice.records && typeof rawPractice.records === 'object'
+        ? (rawPractice.records as Record<string, unknown>)
+        : {};
+    const practiceRecords: Record<string, PracticeQuestionRecord> = {};
+    for (const [id, entry] of Object.entries(rawPracticeRecords)) {
+      const clean = sanitizePracticeRecord(entry);
+      if (clean) {
+        practiceRecords[id] = clean;
+      }
+    }
+
     return {
       schemaVersion: 1,
       theme,
@@ -288,6 +379,9 @@ function loadStorage(): CalcCraftStorage {
       exam: {
         records: examRecords,
         mockHistory,
+      },
+      practice: {
+        records: practiceRecords,
       },
     };
   } catch {
@@ -448,6 +542,158 @@ export function useAppStorage() {
     }));
   }, []);
 
+  const recordPracticeAttempt = useCallback(
+    (
+      questionId: string,
+      outcome: {
+        status: 'correct' | 'partial' | 'wrong';
+        score?: number;
+        maxScore?: number;
+        answerText?: string;
+        feedback?: string;
+      },
+    ) => {
+      const now = Date.now();
+      setStorage((prev) => {
+        const existing = prev.practice.records[questionId];
+        const isCorrect = outcome.status === 'correct';
+        const prevAttempts = existing?.attempts ?? 0;
+        const prevCorrect = existing?.correctCount ?? 0;
+        const prevMistakes = existing?.mistakeCount ?? 0;
+
+        let inMistakeBook = existing?.inMistakeBook ?? false;
+        let mistakeResolved = existing?.mistakeResolved ?? false;
+
+        if (!isCorrect) {
+          inMistakeBook = true;
+          mistakeResolved = false;
+        } else if (inMistakeBook && !mistakeResolved) {
+          // Mastered on retry -> archive as resolved inside Mistake Notebook
+          mistakeResolved = true;
+        }
+
+        const nextMaxScore = outcome.maxScore ?? existing?.maxScore;
+        const nextBestScore =
+          outcome.score !== undefined
+            ? existing?.bestScore !== undefined
+              ? Math.max(existing.bestScore, outcome.score)
+              : outcome.score
+            : existing?.bestScore;
+
+        return {
+          ...prev,
+          practice: {
+            records: {
+              ...prev.practice.records,
+              [questionId]: {
+                attempts: prevAttempts + 1,
+                correctCount: prevCorrect + (isCorrect ? 1 : 0),
+                lastStatus: outcome.status,
+                ...(nextBestScore !== undefined ? { bestScore: nextBestScore } : {}),
+                ...(nextMaxScore !== undefined ? { maxScore: nextMaxScore } : {}),
+                ...(outcome.answerText !== undefined
+                  ? { lastAnswerText: outcome.answerText.slice(0, 1200) }
+                  : existing?.lastAnswerText
+                    ? { lastAnswerText: existing.lastAnswerText }
+                    : {}),
+                ...(outcome.feedback !== undefined
+                  ? { lastFeedback: outcome.feedback.slice(0, 800) }
+                  : existing?.lastFeedback
+                    ? { lastFeedback: existing.lastFeedback }
+                    : {}),
+                inMistakeBook,
+                mistakeResolved,
+                mistakeCount: prevMistakes + (isCorrect ? 0 : 1),
+                ...(existing?.manualBookmarked ? { manualBookmarked: true } : {}),
+                reasonTags: existing?.reasonTags ?? [],
+                note: existing?.note ?? '',
+                updatedAt: now,
+              },
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const togglePracticeMistakeBookmark = useCallback((questionId: string) => {
+    const now = Date.now();
+    setStorage((prev) => {
+      const existing = prev.practice.records[questionId];
+      const nextInBook = !(existing?.inMistakeBook && !existing?.mistakeResolved);
+      return {
+        ...prev,
+        practice: {
+          records: {
+            ...prev.practice.records,
+            [questionId]: {
+              attempts: existing?.attempts ?? 0,
+              correctCount: existing?.correctCount ?? 0,
+              lastStatus: existing?.lastStatus ?? 'unattempted',
+              ...(existing?.bestScore !== undefined ? { bestScore: existing.bestScore } : {}),
+              ...(existing?.maxScore !== undefined ? { maxScore: existing.maxScore } : {}),
+              ...(existing?.lastAnswerText ? { lastAnswerText: existing.lastAnswerText } : {}),
+              ...(existing?.lastFeedback ? { lastFeedback: existing.lastFeedback } : {}),
+              inMistakeBook: nextInBook,
+              mistakeResolved: false,
+              mistakeCount: existing?.mistakeCount ?? 0,
+              ...(nextInBook ? { manualBookmarked: true } : {}),
+              reasonTags: existing?.reasonTags ?? [],
+              note: existing?.note ?? '',
+              updatedAt: now,
+            },
+          },
+        },
+      };
+    });
+  }, []);
+
+  const updatePracticeMistakeMeta = useCallback(
+    (
+      questionId: string,
+      patch: {
+        reasonTags?: MistakeReasonTag[];
+        note?: string;
+        inMistakeBook?: boolean;
+        mistakeResolved?: boolean;
+      },
+    ) => {
+      const now = Date.now();
+      setStorage((prev) => {
+        const existing = prev.practice.records[questionId];
+        return {
+          ...prev,
+          practice: {
+            records: {
+              ...prev.practice.records,
+              [questionId]: {
+                attempts: existing?.attempts ?? 0,
+                correctCount: existing?.correctCount ?? 0,
+                lastStatus: existing?.lastStatus ?? 'unattempted',
+                ...(existing?.bestScore !== undefined ? { bestScore: existing.bestScore } : {}),
+                ...(existing?.maxScore !== undefined ? { maxScore: existing.maxScore } : {}),
+                ...(existing?.lastAnswerText ? { lastAnswerText: existing.lastAnswerText } : {}),
+                ...(existing?.lastFeedback ? { lastFeedback: existing.lastFeedback } : {}),
+                inMistakeBook: patch.inMistakeBook ?? existing?.inMistakeBook ?? true,
+                mistakeResolved: patch.mistakeResolved ?? existing?.mistakeResolved ?? false,
+                mistakeCount: existing?.mistakeCount ?? 0,
+                ...(existing?.manualBookmarked ? { manualBookmarked: true } : {}),
+                reasonTags: patch.reasonTags ?? existing?.reasonTags ?? [],
+                note:
+                  patch.note !== undefined
+                    ? patch.note.slice(0, 500)
+                    : existing?.note ?? '',
+                updatedAt: now,
+              },
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
+
   const resetDrillProgress = useCallback(() => {
     setStorage((prev) => ({
       ...prev,
@@ -473,6 +719,9 @@ export function useAppStorage() {
     resetTrickProgress,
     recordExamProblemResult,
     recordMockExamSummary,
+    recordPracticeAttempt,
+    togglePracticeMistakeBookmark,
+    updatePracticeMistakeMeta,
     resetDrillProgress,
     resetAllProgress,
     replaceStorage,

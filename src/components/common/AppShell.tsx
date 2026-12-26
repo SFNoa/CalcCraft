@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import {
   Activity,
   Award,
+  BookmarkCheck,
+  BookOpenCheck,
   ClipboardList,
   Cloud,
   CloudOff,
@@ -9,6 +11,7 @@ import {
   Flame,
   FlaskConical,
   GraduationCap,
+  PenTool,
   RefreshCw,
   Timer,
   Trophy,
@@ -19,6 +22,7 @@ import type {
   AppTab,
   AppWorkspace,
   ExamSubTab,
+  PracticeSubTab,
   ThemeMode,
 } from '../../types/storage';
 import type { SyncStatus } from '../../types/sync';
@@ -35,6 +39,14 @@ interface LabNavItem {
 
 interface ExamNavItem {
   id: ExamSubTab;
+  label: string;
+  shortLabel: string;
+  subtitle: string;
+  icon: LucideIcon;
+}
+
+interface PracticeNavItem {
+  id: PracticeSubTab;
   label: string;
   shortLabel: string;
   subtitle: string;
@@ -68,6 +80,23 @@ const LAB_NAV_ITEMS: readonly LabNavItem[] = [
   },
 ];
 
+const PRACTICE_NAV_ITEMS: readonly PracticeNavItem[] = [
+  {
+    id: 'bank',
+    label: '专题刷题练兵',
+    shortLabel: '专题刷题',
+    subtitle: '全 4 章选填解 · IDE 公式 + 拍照批改',
+    icon: BookOpenCheck,
+  },
+  {
+    id: 'mistakes',
+    label: '专属错题本',
+    shortLabel: '错题本',
+    subtitle: '错因标签 · 复盘笔记 · 错题专练',
+    icon: BookmarkCheck,
+  },
+];
+
 const EXAM_NAV_ITEMS: readonly ExamNavItem[] = [
   {
     id: 'bank',
@@ -90,6 +119,8 @@ interface AppShellProps {
   onSelectWorkspace: (workspace: AppWorkspace) => void;
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
+  practiceSubTab: PracticeSubTab;
+  onSelectPracticeSubTab: (tab: PracticeSubTab) => void;
   examSubTab: ExamSubTab;
   onSelectExamSubTab: (tab: ExamSubTab) => void;
   theme: ThemeMode;
@@ -101,6 +132,9 @@ interface AppShellProps {
   totalTriggerProblems?: number;
   trickMasteredCount?: number;
   totalTricks?: number;
+  practiceCorrectCount?: number;
+  totalPracticeQuestions?: number;
+  practiceActiveMistakeCount?: number;
   examCompletedCount?: number;
   totalExamProblems?: number;
   examBestTotalScore?: number;
@@ -116,6 +150,8 @@ export function AppShell({
   onSelectWorkspace,
   activeTab,
   onSelectTab,
+  practiceSubTab,
+  onSelectPracticeSubTab,
   examSubTab,
   onSelectExamSubTab,
   theme,
@@ -127,6 +163,9 @@ export function AppShell({
   totalTriggerProblems = 8,
   trickMasteredCount = 0,
   totalTricks = 15,
+  practiceCorrectCount = 0,
+  totalPracticeQuestions = 64,
+  practiceActiveMistakeCount = 0,
   examCompletedCount = 0,
   totalExamProblems = 10,
   examBestTotalScore = 0,
@@ -159,13 +198,24 @@ export function AppShell({
             : 'bg-slate-400 dark:bg-slate-500';
   const activeLabMeta =
     LAB_NAV_ITEMS.find((item) => item.id === activeTab) ?? LAB_NAV_ITEMS[0];
+  const activePracticeMeta =
+    PRACTICE_NAV_ITEMS.find((item) => item.id === practiceSubTab) ??
+    PRACTICE_NAV_ITEMS[0];
   const activeExamMeta =
     EXAM_NAV_ITEMS.find((item) => item.id === examSubTab) ?? EXAM_NAV_ITEMS[0];
 
   const headerTitle =
-    workspace === 'lab' ? activeLabMeta.label : activeExamMeta.label;
+    workspace === 'lab'
+      ? activeLabMeta.label
+      : workspace === 'practice'
+        ? activePracticeMeta.label
+        : activeExamMeta.label;
   const headerSubtitle =
-    workspace === 'lab' ? activeLabMeta.subtitle : activeExamMeta.subtitle;
+    workspace === 'lab'
+      ? activeLabMeta.subtitle
+      : workspace === 'practice'
+        ? activePracticeMeta.subtitle
+        : activeExamMeta.subtitle;
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200">
@@ -191,34 +241,58 @@ export function AppShell({
           </div>
         </div>
 
-        {/* Top-Level Peer Workspace Switcher: 直觉实验室 ⇄ 期末实战演练 */}
+        {/* Top-Level Peer Workspace Switcher: 直觉实验室 ⇄ 刷题练兵场 ⇄ 期末实战演练 */}
         <div className="border-b border-[var(--border-subtle)] p-3">
           <div
             role="tablist"
             aria-label="顶级学习空间切换"
-            className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--bg-canvas)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]"
+            className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-canvas)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]"
           >
             <button
               type="button"
               role="tab"
               aria-selected={workspace === 'lab'}
               onClick={() => onSelectWorkspace('lab')}
-              className={`flex flex-col items-center gap-1 rounded-lg px-2 py-2.5 text-center transition cursor-pointer ${
+              className={`flex flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-center transition cursor-pointer ${
                 workspace === 'lab'
                   ? 'bg-indigo-600 text-white shadow-xs shadow-indigo-600/25'
                   : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
               }`}
             >
               <FlaskConical className="h-4 w-4" />
-              <span className="text-xs font-bold leading-none">直觉实验室</span>
+              <span className="text-[11px] font-bold leading-none">直觉实验室</span>
               <span
-                className={`text-[10px] leading-none ${
+                className={`text-[9px] leading-none ${
                   workspace === 'lab'
                     ? 'text-indigo-100'
                     : 'text-slate-400 dark:text-slate-500'
                 }`}
               >
-                公式·触发·沙盒
+                公式·沙盒
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspace === 'practice'}
+              onClick={() => onSelectWorkspace('practice')}
+              className={`flex flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-center transition cursor-pointer ${
+                workspace === 'practice'
+                  ? 'bg-emerald-600 text-white shadow-xs shadow-emerald-600/25'
+                  : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+              }`}
+            >
+              <PenTool className="h-4 w-4" />
+              <span className="text-[11px] font-bold leading-none">刷题练兵场</span>
+              <span
+                className={`text-[9px] leading-none ${
+                  workspace === 'practice'
+                    ? 'text-emerald-100'
+                    : 'text-slate-400 dark:text-slate-500'
+                }`}
+              >
+                选填解·错题
               </span>
             </button>
 
@@ -227,22 +301,22 @@ export function AppShell({
               role="tab"
               aria-selected={workspace === 'exam'}
               onClick={() => onSelectWorkspace('exam')}
-              className={`flex flex-col items-center gap-1 rounded-lg px-2 py-2.5 text-center transition cursor-pointer ${
+              className={`flex flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-center transition cursor-pointer ${
                 workspace === 'exam'
                   ? 'bg-amber-600 text-white shadow-xs shadow-amber-600/25 dark:bg-amber-500 dark:text-slate-950'
                   : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
               }`}
             >
               <GraduationCap className="h-4 w-4" />
-              <span className="text-xs font-bold leading-none">期末实战演练</span>
+              <span className="text-[11px] font-bold leading-none">期末实战</span>
               <span
-                className={`text-[10px] leading-none ${
+                className={`text-[9px] leading-none ${
                   workspace === 'exam'
                     ? 'text-amber-100 dark:text-slate-900/80'
                     : 'text-slate-400 dark:text-slate-500'
                 }`}
               >
-                真实大题·小卷
+                真题·小卷
               </span>
             </button>
           </div>
@@ -253,7 +327,9 @@ export function AppShell({
           <div className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500">
             {workspace === 'lab'
               ? '直觉实验室 · 基础模块'
-              : '期末实战演练 · 考场模块'}
+              : workspace === 'practice'
+                ? '刷题练兵场 · 教材同步'
+                : '期末实战演练 · 考场模块'}
           </div>
 
           {workspace === 'lab'
@@ -306,7 +382,57 @@ export function AppShell({
                   </button>
                 );
               })
-            : EXAM_NAV_ITEMS.map((item) => {
+            : workspace === 'practice'
+              ? PRACTICE_NAV_ITEMS.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = item.id === practiceSubTab;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectPracticeSubTab(item.id)}
+                      className={`group flex w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-600/10 text-emerald-800 ring-1 ring-inset ring-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/30'
+                          : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      <span
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
+                          isActive
+                            ? 'bg-emerald-600 text-white shadow-xs shadow-emerald-600/25'
+                            : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/70 group-hover:text-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-slate-700 dark:group-hover:text-slate-200'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-semibold">
+                            {item.shortLabel}
+                          </span>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+                              item.id === 'mistakes' && practiceActiveMistakeCount > 0
+                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                : isActive
+                                  ? 'bg-emerald-600/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-200'
+                                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                            }`}
+                          >
+                            {item.id === 'bank'
+                              ? `${totalPracticeQuestions}题`
+                              : `${practiceActiveMistakeCount}待攻克`}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })
+              : EXAM_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = item.id === examSubTab;
                 return (
@@ -394,26 +520,38 @@ export function AppShell({
           <button
             type="button"
             onClick={() => onSelectWorkspace('lab')}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
               workspace === 'lab'
                 ? 'bg-indigo-600 text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            <FlaskConical className="h-3.5 w-3.5" />
-            <span>直觉实验室</span>
+            <FlaskConical className="hidden h-3.5 w-3.5 sm:inline" />
+            <span>实验室</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectWorkspace('practice')}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+              workspace === 'practice'
+                ? 'bg-emerald-600 text-white shadow-2xs'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <PenTool className="hidden h-3.5 w-3.5 sm:inline" />
+            <span>练兵场</span>
           </button>
           <button
             type="button"
             onClick={() => onSelectWorkspace('exam')}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
               workspace === 'exam'
                 ? 'bg-amber-600 text-white shadow-2xs dark:bg-amber-500 dark:text-slate-950'
                 : 'text-slate-600 dark:text-slate-300'
             }`}
           >
-            <GraduationCap className="h-3.5 w-3.5" />
-            <span>期末实战</span>
+            <GraduationCap className="hidden h-3.5 w-3.5 sm:inline" />
+            <span>期末卷</span>
           </button>
         </div>
 
@@ -451,13 +589,20 @@ export function AppShell({
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                     workspace === 'lab'
                       ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
-                      : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                      : workspace === 'practice'
+                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
                   }`}
                 >
                   {workspace === 'lab' ? (
                     <>
                       <FlaskConical className="h-3 w-3" />
                       <span>直觉实验室</span>
+                    </>
+                  ) : workspace === 'practice' ? (
+                    <>
+                      <PenTool className="h-3 w-3" />
+                      <span>刷题练兵场</span>
                     </>
                   ) : (
                     <>
@@ -475,7 +620,24 @@ export function AppShell({
               </p>
             </div>
 
-            {workspace === 'exam' ? (
+            {workspace === 'practice' ? (
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-2xs dark:text-slate-300">
+                <BookOpenCheck className="h-3.5 w-3.5 text-emerald-500" />
+                <span>
+                  已攻克{' '}
+                  <strong className="font-mono text-slate-900 dark:text-slate-100">
+                    {practiceCorrectCount}/{totalPracticeQuestions}
+                  </strong>
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">|</span>
+                <span>
+                  待攻克错题{' '}
+                  <strong className="font-mono text-rose-600 dark:text-rose-400">
+                    {practiceActiveMistakeCount}
+                  </strong>
+                </span>
+              </div>
+            ) : workspace === 'exam' ? (
               <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/25 bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-2xs dark:text-slate-300">
                 <Award className="h-3.5 w-3.5 text-amber-500" />
                 <span>
@@ -568,6 +730,41 @@ export function AppShell({
                     }`}
                   >
                     <Icon className="h-4 w-4" />
+                  </span>
+                  <span>{item.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : workspace === 'practice' ? (
+          <div className="grid grid-cols-2">
+            {PRACTICE_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.id === practiceSubTab;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectPracticeSubTab(item.id)}
+                  className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-medium transition cursor-pointer ${
+                    isActive
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`relative flex h-7 w-14 items-center justify-center rounded-full transition ${
+                      isActive
+                        ? 'bg-emerald-500/15 dark:bg-emerald-400/20'
+                        : 'bg-transparent'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {item.id === 'mistakes' && practiceActiveMistakeCount > 0 && (
+                      <span className="absolute -right-0.5 -top-0.5 rounded-full bg-rose-600 px-1 font-mono text-[9px] font-bold text-white">
+                        {practiceActiveMistakeCount}
+                      </span>
+                    )}
                   </span>
                   <span>{item.shortLabel}</span>
                 </button>

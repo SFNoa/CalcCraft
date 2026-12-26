@@ -1,5 +1,6 @@
 import katex from 'katex';
 import type { FormulaItem, RichTextSegment } from '../types/math';
+import type { PracticeQuestion } from '../types/practice';
 import type { RiemannFunctionPreset, TaylorPreset } from '../types/sandbox';
 import type { TriggerProblem } from '../types/trigger';
 
@@ -301,6 +302,68 @@ export function validateSandboxBank(
         label: `taylor:${t.id}.P_${order}`,
         tex: t.buildPolyTex(order),
         block: true,
+      });
+    }
+  }
+
+  return {
+    totalExpressions: entries.length,
+    failures: validateTexBatch(entries),
+  };
+}
+
+/**
+ * Extracts and validates every LaTeX field across the Practice Arena bank.
+ */
+export function validatePracticeBank(
+  questions: readonly PracticeQuestion[],
+): { totalExpressions: number; failures: TexValidationFailure[] } {
+  const entries: TexValidationEntry[] = [];
+
+  for (const q of questions) {
+    collectRichSegments(entries, `${q.id}.promptSegments`, q.promptSegments);
+    if (q.promptFormulaTex) {
+      entries.push({
+        label: `${q.id}.promptFormulaTex`,
+        tex: q.promptFormulaTex,
+        block: true,
+      });
+    }
+    collectRichSegments(entries, `${q.id}.solutionSegments`, q.solutionSegments);
+    if (q.solutionFormulaTex) {
+      entries.push({
+        label: `${q.id}.solutionFormulaTex`,
+        tex: q.solutionFormulaTex,
+        block: true,
+      });
+    }
+    if (q.type === 'choice') {
+      q.options.forEach((opt, idx) => {
+        collectRichSegments(entries, `${q.id}.options[${idx}].segments`, opt.segments);
+        if (opt.formulaTex) {
+          entries.push({
+            label: `${q.id}.options[${idx}].formulaTex`,
+            tex: opt.formulaTex,
+            block: false,
+          });
+        }
+      });
+    } else if (q.type === 'fill') {
+      entries.push({
+        label: `${q.id}.answerTex`,
+        tex: q.answerTex,
+        block: true,
+      });
+    } else if (q.type === 'written') {
+      q.rubric.forEach((step, idx) => {
+        collectRichSegments(entries, `${q.id}.rubric[${idx}].description`, step.description);
+        if (step.keyFormulaTex) {
+          entries.push({
+            label: `${q.id}.rubric[${idx}].keyFormulaTex`,
+            tex: step.keyFormulaTex,
+            block: true,
+          });
+        }
       });
     }
   }

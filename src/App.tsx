@@ -4,24 +4,32 @@ import { AppShell } from './components/common/AppShell';
 import { SyncModal } from './components/common/SyncModal';
 import { DrillView } from './components/drill/DrillView';
 import { ExamView } from './components/exam/ExamView';
+import { PracticeView } from './components/practice/PracticeView';
 import { SandboxView } from './components/sandbox/SandboxView';
 import { TriggerView } from './components/trigger/TriggerView';
 import { EXAM_TRICKS } from './data/examTricks';
 import { FINAL_EXAM_PROBLEMS } from './data/finalExamProblems';
 import { FORMULAS } from './data/formulas';
+import { PRACTICE_QUESTIONS } from './data/practice';
 import { TRIGGER_PROBLEMS } from './data/triggerProblems';
 import { useAiConfig } from './hooks/useAiConfig';
 import { useAppStorage } from './hooks/useAppStorage';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useCustomFormulas } from './hooks/useCustomFormulas';
 import { useDeviceProfile } from './hooks/useDeviceProfile';
-import type { AppTab, AppWorkspace, ExamSubTab } from './types/storage';
+import type {
+  AppTab,
+  AppWorkspace,
+  ExamSubTab,
+  PracticeSubTab,
+} from './types/storage';
 import { isMasteredFormula } from './utils/weightedPicker';
 
 export default function App() {
   useDeviceProfile();
   const [workspace, setWorkspace] = useState<AppWorkspace>('lab');
   const [activeTab, setActiveTab] = useState<AppTab>('drill');
+  const [practiceSubTab, setPracticeSubTab] = useState<PracticeSubTab>('bank');
   const [examSubTab, setExamSubTab] = useState<ExamSubTab>('bank');
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
 
@@ -35,6 +43,9 @@ export default function App() {
     resetTrickProgress,
     recordExamProblemResult,
     recordMockExamSummary,
+    recordPracticeAttempt,
+    togglePracticeMistakeBookmark,
+    updatePracticeMistakeMeta,
     resetDrillProgress,
     replaceStorage,
   } = useAppStorage();
@@ -141,12 +152,40 @@ export default function App() {
     [storage.exam.records],
   );
 
+  const practiceCorrectCount = useMemo(
+    () =>
+      PRACTICE_QUESTIONS.filter(
+        (q) => storage.practice.records[q.id]?.lastStatus === 'correct',
+      ).length,
+    [storage.practice.records],
+  );
+
+  const practiceActiveMistakeCount = useMemo(
+    () =>
+      Object.values(storage.practice.records).filter(
+        (r) => r.inMistakeBook && !r.mistakeResolved,
+      ).length,
+    [storage.practice.records],
+  );
+
+  const handleJumpToLabFormula = useCallback(() => {
+    setWorkspace('lab');
+    setActiveTab('drill');
+  }, []);
+
+  const handleJumpToLabTrick = useCallback(() => {
+    setWorkspace('lab');
+    setActiveTab('trigger');
+  }, []);
+
   return (
     <AppShell
       workspace={workspace}
       onSelectWorkspace={setWorkspace}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
+      practiceSubTab={practiceSubTab}
+      onSelectPracticeSubTab={setPracticeSubTab}
       examSubTab={examSubTab}
       onSelectExamSubTab={setExamSubTab}
       theme={theme}
@@ -158,6 +197,9 @@ export default function App() {
       totalTriggerProblems={TRIGGER_PROBLEMS.length}
       trickMasteredCount={trickMasteredCount}
       totalTricks={allTricks.length}
+      practiceCorrectCount={practiceCorrectCount}
+      totalPracticeQuestions={PRACTICE_QUESTIONS.length}
+      practiceActiveMistakeCount={practiceActiveMistakeCount}
       examCompletedCount={examCompletedCount}
       totalExamProblems={FINAL_EXAM_PROBLEMS.length}
       examBestTotalScore={examBestTotalScore}
@@ -217,6 +259,23 @@ export default function App() {
 
           {activeTab === 'sandbox' && <SandboxView theme={theme} />}
         </>
+      ) : workspace === 'practice' ? (
+        <PracticeView
+          activeSubTab={practiceSubTab}
+          onChangeSubTab={setPracticeSubTab}
+          practiceRecords={storage.practice.records}
+          drillItems={storage.drill.items}
+          trickItems={storage.trigger.trickItems}
+          aiConfig={aiConfig}
+          isAiConfigured={isAiConfigured}
+          onUpdateAiConfig={updateAiConfig}
+          onClearAiConfig={clearAiConfig}
+          onRecordAttempt={recordPracticeAttempt}
+          onToggleBookmark={togglePracticeMistakeBookmark}
+          onUpdateMistakeMeta={updatePracticeMistakeMeta}
+          onJumpToLabFormula={handleJumpToLabFormula}
+          onJumpToLabTrick={handleJumpToLabTrick}
+        />
       ) : (
         <ExamView
           activeSubTab={examSubTab}
