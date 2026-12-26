@@ -152,6 +152,12 @@ export function PracticeView({
     [savedAiQuestions],
   );
 
+  // Includes current-session ephemeral AI questions so consecutive generations avoid duplicates too
+  const allKnownQuestions = useMemo(
+    () => [...Object.values(ephemeralAiMap), ...savedAiQuestions, ...PRACTICE_QUESTIONS],
+    [ephemeralAiMap, savedAiQuestions],
+  );
+
   const savedAiIdSet = useMemo(
     () => new Set(savedAiQuestions.map((q) => q.id)),
     [savedAiQuestions],
@@ -281,6 +287,7 @@ export function PracticeView({
         sourceQuestion,
         sourceRecord,
         controller.signal,
+        allKnownQuestions,
       );
       setEphemeralAiMap((prev) => ({ ...prev, [variant.id]: variant }));
       startSession(
@@ -873,6 +880,7 @@ export function PracticeView({
         open={generatorOpen}
         storage={storage}
         allPracticeQuestions={allBankQuestions}
+        existingQuestions={allKnownQuestions}
         aiConfig={aiConfig}
         isAiConfigured={isAiConfigured}
         onClose={() => setGeneratorOpen(false)}

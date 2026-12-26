@@ -135,7 +135,7 @@ math_learn/
         │   ├── PracticeQuestionCard.tsx # 选择/填空/解答一体化交互卡、三段式提示、对话蒸馏、采分点批改与错题复盘卡
         │   ├── ThreeTierHintCard.tsx  # 三段式提示阶梯组件（一阶思路 → 二阶关键步 → 三阶完整展开与归因 + 蒸馏入口）
         │   ├── DistillModal.tsx       # 智能分句勾选弹窗（支持公式保护预览与文字微调，一键存入错题本顿悟金句）
-        │   ├── AiGeneratorModal.tsx   # AI 自主命题工坊弹窗（指定教材专题命题 / 跨区错题上下文靶向命题，1~3 题）
+        │   ├── AiGeneratorModal.tsx   # AI 自主命题工坊弹窗（指定教材专题 / 跨区错题靶向命题，默认注入已有题库防重复清单，1~3 题）
         │   ├── MathIdeEditor.tsx      # 自研 IDE 数学编辑器（中/英/拼音补全弹窗、Tab 槽位跳转、范围提示与实时 KaTeX 预览）
         │   ├── HandwritingUploader.tsx # 手机拍照/选图/Ctrl+V 截图上传、Canvas 压缩、一键 AI 批改与 OCR 转入编辑器
         │   └── MistakeNotebook.tsx    # 专属错题本（未解决→初次做对→间隔复测通过三阶段流转、12/24/72h 冷却、金句展示与一键同类变式）

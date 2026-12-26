@@ -160,6 +160,105 @@ export interface TargetedContextSummary {
   labWeakCount: number;
   examMistakeCount: number;
   totalSignals: number;
+  involvedChapters: PracticeChapterId[];
+}
+
+export interface ExistingAvoidanceSummary {
+  count: number;
+  promptBlock: string;
+}
+
+const QUESTION_TYPE_SHORT: Record<PracticeQuestionType, string> = {
+  choice: '选',
+  fill: '填',
+  written: '答',
+};
+
+function formatQuestionFingerprint(q: PracticeQuestion): string {
+  const typeTag = QUESTION_TYPE_SHORT[q.type];
+  const rawPrompt = segmentsToPromptText(q.promptSegments).replace(/\s+/g, ' ').trim();
+  const coreSnippet = q.promptFormulaTex
+    ? q.promptFormulaTex.replace(/\s+/g, ' ').trim().slice(0, 96)
+    : rawPrompt.slice(0, 64);
+  const titleClean = q.title.replace(/\s+/g, ' ').trim();
+  const suffix = coreSnippet ? ` | ${coreSnippet}` : '';
+  return `- [${q.section} ${typeTag}] ${titleClean}${suffix}`;
+}
+
+/**
+ * Builds a compact, token-efficient deduplication catalog from existing built-in,
+ * saved-AI, and current-session AI questions so the LLM avoids repeating or
+ * trivially re-parameterizing already-present problems.
+ */
+export function buildExistingQuestionsAvoidanceList(
+  existingQuestions: readonly PracticeQuestion[],
+  options: {
+    mode: 'topic' | 'targeted' | 'variant';
+    chapter?: PracticeChapterId;
+    section?: string;
+    excludeId?: string;
+    priorityChapters?: readonly PracticeChapterId[];
+    maxItems?: number;
+  },
+): ExistingAvoidanceSummary {
+  const uniqueMap = new Map<string, PracticeQuestion>();
+  for (const q of existingQuestions) {
+    if (options.excludeId && q.id === options.excludeId) continue;
+    if (!uniqueMap.has(q.id)) {
+      uniqueMap.set(q.id, q);
+    }
+  }
+  const pool = Array.from(uniqueMap.values());
+  const priorityChapterSet = new Set<PracticeChapterId>(options.priorityChapters ?? []);
+
+  let filtered: PracticeQuestion[];
+  if (options.mode === 'topic' && options.chapter) {
+    filtered = pool.filter((q) => q.chapter === options.chapter);
+  } else if (options.mode === 'variant' && options.chapter) {
+    filtered = pool.filter(
+      (q) =>
+        q.chapter === options.chapter ||
+        (options.excludeId !== undefined && q.variantOfId === options.excludeId),
+    );
+  } else {
+    filtered = pool;
+  }
+
+  const scoreQuestion = (q: PracticeQuestion): number => {
+    let score = 0;
+    if (options.excludeId && q.variantOfId === options.excludeId) score += 100;
+    if (options.section && q.section === options.section) score += 40;
+    if (options.chapter && q.chapter === options.chapter) score += 20;
+    if (priorityChapterSet.has(q.chapter)) score += 25;
+    if (q.isAiGenerated) score += 15;
+    return score;
+  };
+
+  const maxItems =
+    options.maxItems ??
+    (options.mode === 'targeted' ? 70 : options.mode === 'variant' ? 35 : 45);
+
+  const selected = filtered
+    .slice()
+    .sort((a, b) => {
+      const diff = scoreQuestion(b) - scoreQuestion(a);
+      if (diff !== 0) return diff;
+      return (b.createdAt ?? 0) - (a.createdAt ?? 0);
+    })
+    .slice(0, maxItems);
+
+  if (selected.length === 0) {
+    return { count: 0, promptBlock: '' };
+  }
+
+  const lines = selected.map(formatQuestionFingerprint);
+  return {
+    count: selected.length,
+    promptBlock: [
+      `【已有题库去重清单（共 ${selected.length} 题，严禁与下列任何题目重复、结构雷同或仅改常数照搬）】`,
+      ...lines,
+    ].join('\n'),
+  };
 }
 
 /**
@@ -176,6 +275,8 @@ export function buildTargetedMistakeContext(
   let labWeakCount = 0;
   let examMistakeCount = 0;
 
+  const involvedChapterSet = new Set<PracticeChapterId>();
+
   // 1. Practice Mistake Notebook (prioritize pending & first_pass, include reason tags + notes + distilled insights)
   if (sources.includePracticeMistakes) {
     const qById = new Map(allPracticeQuestions.map((q) => [q.id, q]));
@@ -188,6 +289,7 @@ export function buildTargetedMistakeContext(
     if (activeMistakes.length > 0) {
       const lines = activeMistakes.map(([id, rec], i) => {
         const q = qById.get(id);
+        if (q) involvedChapterSet.add(q.chapter);
         const reasons = rec.reasonTags
           .map((t) => MISTAKE_REASON_OPTIONS.find((r) => r.id === t)?.label ?? t)
           .join('/');
@@ -246,6 +348,7 @@ export function buildTargetedMistakeContext(
     labWeakCount,
     examMistakeCount,
     totalSignals: practiceMistakeCount + labWeakCount + examMistakeCount,
+    involvedChapters: Array.from(involvedChapterSet),
   };
 }
 
@@ -501,6 +604,10 @@ export interface AiGenerateRequest {
   count: 1 | 2 | 3;
   customNote?: string;
   targetedContext?: string;
+  /** Prebuilt avoidance catalog block; if omitted and existingQuestions is passed, built automatically. */
+  existingAvoidanceContext?: string;
+  existingQuestions?: readonly PracticeQuestion[];
+  priorityChapters?: readonly PracticeChapterId[];
 }
 
 /**
@@ -524,8 +631,21 @@ export async function generateAiPracticeQuestions(
         : '尽量混合覆盖选择题、填空题与解答题'
       : `全部为 "${req.questionType}" 题型`;
 
+  const avoidanceBlock =
+    req.existingAvoidanceContext !== undefined
+      ? req.existingAvoidanceContext.trim()
+      : req.existingQuestions && req.existingQuestions.length > 0
+        ? buildExistingQuestionsAvoidanceList(req.existingQuestions, {
+            mode: req.mode,
+            chapter: req.mode === 'topic' ? req.chapter : undefined,
+            section: req.mode === 'topic' ? req.section : undefined,
+            priorityChapters: req.priorityChapters,
+          }).promptBlock
+        : '';
+
   const systemPrompt = [
     '你是资深高校《高等数学（上）》命题专家，精通教材 4 章体系（第1章函数极限连续、第2章一元微分学、第3章一元积分学、第4章无穷级数含Fourier级数）。',
+    '去重铁律：若用户消息附带「已有题库去重清单」，你命制的每一道新题都必须在函数结构、被积/求导/展开对象或设问角度上明显区别于清单中的已有题，严禁照抄原题或仅改动个别常数/上下限敷衍交差。',
     QUESTION_JSON_SCHEMA_INSTRUCTIONS,
   ].join('\n\n');
 
@@ -537,19 +657,21 @@ export async function generateAiPracticeQuestions(
           `【难度要求】${req.difficulty}`,
           req.customNote?.trim() ? `【学习者补充要求】${req.customNote.trim()}` : '',
           `【学习者错题与薄弱点上下文】\n${req.targetedContext?.trim() || '暂未检测到错题，请围绕高数上高频易错考点（等价无穷小、变限积分、幂级数端点收敛等）出题。'}`,
+          avoidanceBlock,
           '请严格只输出 {"questions":[...]} JSON 对象。',
         ]
           .filter(Boolean)
-          .join('\n')
+          .join('\n\n')
       : [
-          `【命题任务】请严格围绕教材专题「${chMeta.title}${secMeta ? ` · ${secMeta.label}` : ''}」命制 ${req.count} 道高质量高等数学练习题。`,
+          `【命题任务】请严格围绕教材专题「${chMeta.title}${secMeta ? ` · ${secMeta.label}` : ''}」命制 ${req.count} 道全新高质量高等数学练习题。`,
           `【题型要求】${typeDesc}`,
           `【难度要求】${req.difficulty}`,
           req.customNote?.trim() ? `【学习者补充要求】${req.customNote.trim()}` : '',
-          '请确保题目贴合大学高数期中/期末与考研基础风格，计算量适中、套路典型且答案严格验算无误。严格只输出 {"questions":[...]} JSON 对象。',
+          avoidanceBlock,
+          '请确保题目贴合大学高数期中/期末与考研基础风格，计算量适中、套路典型、与已有题库明显区分且答案严格验算无误。严格只输出 {"questions":[...]} JSON 对象。',
         ]
           .filter(Boolean)
-          .join('\n');
+          .join('\n\n');
 
   const raw = await callChatCompletion(
     config,
@@ -559,7 +681,7 @@ export async function generateAiPracticeQuestions(
     ],
     {
       maxTokens: req.count === 1 ? 1400 : req.count === 2 ? 2300 : 3200,
-      temperature: 0.45,
+      temperature: 0.5,
       signal,
       timeoutMs: 55_000,
     },
@@ -603,6 +725,7 @@ export async function generateMistakeVariantQuestion(
   sourceQuestion: PracticeQuestion,
   record?: PracticeQuestionRecord,
   signal?: AbortSignal,
+  existingQuestions?: readonly PracticeQuestion[],
 ): Promise<PracticeQuestion> {
   const reasons = (record?.reasonTags ?? [])
     .map((t) => MISTAKE_REASON_OPTIONS.find((r) => r.id === t)?.label ?? t)
@@ -612,9 +735,19 @@ export async function generateMistakeVariantQuestion(
     .map((i) => i.text)
     .join('；');
 
+  const avoidanceBlock =
+    existingQuestions && existingQuestions.length > 0
+      ? buildExistingQuestionsAvoidanceList(existingQuestions, {
+          mode: 'variant',
+          chapter: sourceQuestion.chapter,
+          section: sourceQuestion.section,
+          excludeId: sourceQuestion.id,
+        }).promptBlock
+      : '';
+
   const systemPrompt = [
     '你是资深高校《高等数学（上）》命题专家。现在学习者刚刚复盘完一道错题，请你立刻命制 1 道「同类变式题」检验他是否真正掌握：',
-    '变式原则：保持相同核心考点、相同核心解法与同类考场陷阱，但必须更换具体函数表达式、参数或区间（绝不能只改个无关常数，更不能照抄原题），题型保持与原题一致。',
+    '变式原则：保持相同核心考点、相同核心解法与同类考场陷阱，但必须更换具体函数表达式、参数或区间（绝不能只改个无关常数，更不能照抄原题或与已有题库/历史变式题重复），题型保持与原题一致。',
     QUESTION_JSON_SCHEMA_INSTRUCTIONS,
   ].join('\n\n');
 
@@ -625,10 +758,11 @@ export async function generateMistakeVariantQuestion(
     reasons ? `【学习者标记的错因】${reasons}` : '',
     record?.note ? `【学习者复盘笔记】${record.note}` : '',
     insights ? `【学习者蒸馏的 AI 顿悟金句】${insights}` : '',
-    '请命制 1 道同题型的高质量变式题，严格只输出 {"questions":[{...}]} JSON 对象。',
+    avoidanceBlock,
+    '请命制 1 道同题型、且与原题及去重清单均不重复的高质量变式题，严格只输出 {"questions":[{...}]} JSON 对象。',
   ]
     .filter(Boolean)
-    .join('\n');
+    .join('\n\n');
 
   const raw = await callChatCompletion(
     config,
@@ -638,7 +772,7 @@ export async function generateMistakeVariantQuestion(
     ],
     {
       maxTokens: 1500,
-      temperature: 0.45,
+      temperature: 0.5,
       signal,
       timeoutMs: 50_000,
     },

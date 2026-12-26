@@ -21,6 +21,7 @@ import {
 } from '../../types/practice';
 import type { CalcCraftStorage } from '../../types/storage';
 import {
+  buildExistingQuestionsAvoidanceList,
   buildTargetedMistakeContext,
   generateAiPracticeQuestions,
 } from '../../utils/aiPractice';
@@ -29,6 +30,8 @@ interface AiGeneratorModalProps {
   open: boolean;
   storage: CalcCraftStorage;
   allPracticeQuestions: readonly PracticeQuestion[];
+  /** Built-in + saved AI + current-session ephemeral AI questions for automatic deduplication. */
+  existingQuestions?: readonly PracticeQuestion[];
   aiConfig: AiConfig;
   isAiConfigured: boolean;
   onClose: () => void;
@@ -40,6 +43,7 @@ export function AiGeneratorModal({
   open,
   storage,
   allPracticeQuestions,
+  existingQuestions,
   aiConfig,
   isAiConfigured,
   onClose,
@@ -58,6 +62,8 @@ export function AiGeneratorModal({
   const [includePracticeMistakes, setIncludePracticeMistakes] = useState(true);
   const [includeLabWeak, setIncludeLabWeak] = useState(true);
   const [includeExamMistakes, setIncludeExamMistakes] = useState(true);
+  // Default-on deduplication against existing built-in + saved + current-session AI questions
+  const [avoidExistingDuplicates, setAvoidExistingDuplicates] = useState(true);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +92,18 @@ export function AiGeneratorModal({
       includeLabWeak,
       includeExamMistakes,
     ],
+  );
+
+  const avoidancePool = existingQuestions ?? allPracticeQuestions;
+  const avoidanceSummary = useMemo(
+    () =>
+      buildExistingQuestionsAvoidanceList(avoidancePool, {
+        mode,
+        chapter: mode === 'topic' ? chapter : undefined,
+        section: mode === 'topic' && section !== 'all' ? section : undefined,
+        priorityChapters: contextSummary.involvedChapters,
+      }),
+    [avoidancePool, mode, chapter, section, contextSummary.involvedChapters],
   );
 
   // If user has zero mistakes yet, default smoothly to 'topic' tab when modal opens
@@ -124,6 +142,9 @@ export function AiGeneratorModal({
           count,
           customNote,
           targetedContext: mode === 'targeted' ? contextSummary.promptContext : undefined,
+          existingAvoidanceContext: avoidExistingDuplicates
+            ? avoidanceSummary.promptBlock
+            : '',
         },
         controller.signal,
       );
@@ -432,6 +453,27 @@ export function AiGeneratorModal({
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:text-slate-100"
             />
           </div>
+
+          {/* Default-on Existing Bank Deduplication */}
+          <label className="flex items-start justify-between gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.04] px-3.5 py-2.5 text-xs cursor-pointer">
+            <span className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={avoidExistingDuplicates}
+                onChange={(e) => setAvoidExistingDuplicates(e.target.checked)}
+                className="mt-0.5 rounded accent-emerald-600"
+              />
+              <span className="leading-relaxed text-slate-700 dark:text-slate-200">
+                <strong className="font-semibold">默认注入已有题库防重复</strong>
+                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                  自动附带{mode === 'topic' ? `「${chMeta.shortTitle}」` : '全站'}已有内置题、已收藏 AI 题及本次已生成题的紧凑摘要，避免 AI 重复出题
+                </span>
+              </span>
+            </span>
+            <span className="shrink-0 rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+              {avoidExistingDuplicates ? `${avoidanceSummary.count} 题` : '已关闭'}
+            </span>
+          </label>
 
           <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             存储说明：生成的题目默认作为<strong>即练即走</strong>临时练习，不占存储空间；一旦<strong>答错/未满分</strong>或点击<strong>「收藏进题库 / 加入错题本」</strong>，才会持久化保存并同步到 Cloudflare D1 云端。
