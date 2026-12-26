@@ -38,3 +38,11 @@
 - [x] 打磨手机竖屏窄屏布局、触屏滑块与主屏幕图标配置
 - [x] 生成 Nano Banana 定制应用图标并打包多分辨率 `calccraft.ico` 与手机/网页 PNG 图标
 - [x] 编写 `Start-CalcCraft.bat`、`Install-Shortcut.bat` 与 `scripts/launch.mjs`（屏蔽代理虚拟网卡、自动避让本机旧服务与 Vite 8 锁、常驻打印手机扫码二维码、隐藏子进程防多弹黑窗）
+
+## 阶段 9：Cloudflare Workers + D1 公网托管、多端云同步与 PWA 离线化
+- [x] 接入 `@cloudflare/vite-plugin@2` + `cf` CLI + `cloudflare.config.ts`，前后端合一构建 Workers Static Assets 与 `/api/sync` 接口
+- [x] 设计 D1 SQLite `sync_vaults` 表结构与迁移脚本（`migrations/0001_init_sync.sql`），实现 SHA-256 哈希隔离、512 KB 流式限流与 `409 Conflict` 乐观并发控制
+- [x] 实现确定性深合并引擎（`syncMerge.ts`）与自动双向同步 Hook（`useCloudSync.ts`），支持重置时间戳、自定义卡片删除墓碑、`#sync` 扫码自动配对并抹除地址栏凭证
+- [x] 新增 `SyncModal` 弹窗（同步状态、配对二维码、纯净分享链接、离线 JSON 导出/导入）并接入 `AppShell` PC/移动端入口
+- [x] 补全 PWA `manifest.webmanifest` 与生产环境 `sw.js` 离线缓存（绕过 `/api/*`，支持添加到手机主屏幕断网刷题）
+- [x] 完成 `cf auth login` 授权、创建远端 Cloudflare D1 数据库并执行 `cf deploy` 公网发布（线上地址：`https://calccraft.noamond1123.workers.dev`）

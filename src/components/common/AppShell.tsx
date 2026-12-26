@@ -3,11 +3,13 @@ import {
   Activity,
   Award,
   ClipboardList,
+  Cloud,
+  CloudOff,
   Crosshair,
   Flame,
   FlaskConical,
   GraduationCap,
-  HardDrive,
+  RefreshCw,
   Timer,
   Trophy,
   Zap,
@@ -19,6 +21,7 @@ import type {
   ExamSubTab,
   ThemeMode,
 } from '../../types/storage';
+import type { SyncStatus } from '../../types/sync';
 import { ThemeToggle } from './ThemeToggle';
 
 interface LabNavItem {
@@ -103,6 +106,8 @@ interface AppShellProps {
   examBestTotalScore?: number;
   examMaxTotalScore?: number;
   mockAttemptCount?: number;
+  syncStatus?: SyncStatus;
+  onOpenSyncModal?: () => void;
   children: ReactNode;
 }
 
@@ -127,8 +132,31 @@ export function AppShell({
   examBestTotalScore = 0,
   examMaxTotalScore = 100,
   mockAttemptCount = 0,
+  syncStatus = 'disabled',
+  onOpenSyncModal,
   children,
 }: AppShellProps) {
+  const syncLabel =
+    syncStatus === 'synced'
+      ? '云同步已开启 · 已同步'
+      : syncStatus === 'syncing'
+        ? '正在同步云端…'
+        : syncStatus === 'offline'
+          ? '云同步 · 离线待补传'
+          : syncStatus === 'error'
+            ? '云同步异常 · 点击查看'
+            : '开启多端云同步 / 备份';
+
+  const syncDotClass =
+    syncStatus === 'synced'
+      ? 'bg-emerald-500'
+      : syncStatus === 'syncing'
+        ? 'bg-indigo-500 animate-pulse'
+        : syncStatus === 'offline'
+          ? 'bg-amber-500'
+          : syncStatus === 'error'
+            ? 'bg-rose-500'
+            : 'bg-slate-400 dark:bg-slate-500';
   const activeLabMeta =
     LAB_NAV_ITEMS.find((item) => item.id === activeTab) ?? LAB_NAV_ITEMS[0];
   const activeExamMeta =
@@ -329,12 +357,25 @@ export function AppShell({
               })}
         </nav>
 
-        <div className="space-y-3 border-t border-[var(--border-subtle)] p-4">
+        <div className="space-y-2.5 border-t border-[var(--border-subtle)] p-4">
+          <button
+            type="button"
+            onClick={onOpenSyncModal}
+            className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:border-indigo-500/40 hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-300 cursor-pointer"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {syncStatus === 'syncing' ? (
+                <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-500" />
+              ) : syncStatus === 'offline' ? (
+                <CloudOff className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+              ) : (
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+              )}
+              <span className="truncate">{syncLabel}</span>
+            </span>
+            <span className={`h-2 w-2 shrink-0 rounded-full ${syncDotClass}`} />
+          </button>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} variant="pill" />
-          <div className="flex items-center gap-2 px-1 text-[11px] text-slate-500 dark:text-slate-400">
-            <HardDrive className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
-            <span>训练与成绩记录仅保存在本地浏览器</span>
-          </div>
         </div>
       </aside>
 
@@ -376,7 +417,27 @@ export function AppShell({
           </button>
         </div>
 
-        <ThemeToggle theme={theme} onToggle={onToggleTheme} variant="icon" />
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenSyncModal}
+            aria-label={syncLabel}
+            title={syncLabel}
+            className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-slate-600 transition hover:border-indigo-500/40 hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-300 cursor-pointer"
+          >
+            {syncStatus === 'syncing' ? (
+              <RefreshCw className="h-4 w-4 animate-spin text-indigo-500" />
+            ) : syncStatus === 'offline' ? (
+              <CloudOff className="h-4 w-4 text-amber-500" />
+            ) : (
+              <Cloud className="h-4 w-4" />
+            )}
+            <span
+              className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-[var(--bg-canvas)] ${syncDotClass}`}
+            />
+          </button>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} variant="icon" />
+        </div>
       </header>
 
       {/* Main Content Area */}

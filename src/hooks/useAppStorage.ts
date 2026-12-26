@@ -269,7 +269,7 @@ function loadStorage(): CalcCraftStorage {
     const mockHistory = rawMockHistory
       .map(sanitizeMockExamSummary)
       .filter((entry): entry is MockExamSummary => entry !== null)
-      .slice(0, 12);
+      .slice(0, 20);
 
     return {
       schemaVersion: 1,
@@ -443,7 +443,7 @@ export function useAppStorage() {
       ...prev,
       exam: {
         ...prev.exam,
-        mockHistory: [summary, ...prev.exam.mockHistory].slice(0, 12),
+        mockHistory: [summary, ...prev.exam.mockHistory].slice(0, 20),
       },
     }));
   }, []);
@@ -459,6 +459,10 @@ export function useAppStorage() {
     setStorage((prev) => createDefaultStorage(prev.theme));
   }, []);
 
+  const replaceStorage = useCallback((next: CalcCraftStorage) => {
+    setStorage(next);
+  }, []);
+
   return {
     storage,
     theme: storage.theme,
@@ -471,5 +475,6 @@ export function useAppStorage() {
     recordMockExamSummary,
     resetDrillProgress,
     resetAllProgress,
+    replaceStorage,
   };
 }

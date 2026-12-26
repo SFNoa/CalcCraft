@@ -222,6 +222,10 @@ export function useCustomFormulas() {
     setRecords((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const replaceCustomRecords = useCallback((next: CustomFormulaRecord[]) => {
+    setRecords(next);
+  }, []);
+
   return {
     customRecords: records,
     customFormulas,
@@ -229,5 +233,6 @@ export function useCustomFormulas() {
     customTricks,
     addCustomCard,
     deleteCustomCard,
+    replaceCustomRecords,
   };
 }

@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { CheckCircle2, X } from 'lucide-react';
 import { AppShell } from './components/common/AppShell';
+import { SyncModal } from './components/common/SyncModal';
 import { DrillView } from './components/drill/DrillView';
 import { ExamView } from './components/exam/ExamView';
 import { SandboxView } from './components/sandbox/SandboxView';
@@ -10,6 +12,7 @@ import { FORMULAS } from './data/formulas';
 import { TRIGGER_PROBLEMS } from './data/triggerProblems';
 import { useAiConfig } from './hooks/useAiConfig';
 import { useAppStorage } from './hooks/useAppStorage';
+import { useCloudSync } from './hooks/useCloudSync';
 import { useCustomFormulas } from './hooks/useCustomFormulas';
 import type { AppTab, AppWorkspace, ExamSubTab } from './types/storage';
 import { isMasteredFormula } from './utils/weightedPicker';
@@ -18,6 +21,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState<AppWorkspace>('lab');
   const [activeTab, setActiveTab] = useState<AppTab>('drill');
   const [examSubTab, setExamSubTab] = useState<ExamSubTab>('bank');
+  const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
 
   const {
     storage,
@@ -30,10 +34,49 @@ export default function App() {
     recordExamProblemResult,
     recordMockExamSummary,
     resetDrillProgress,
+    replaceStorage,
   } = useAppStorage();
 
-  const { customCoreFormulas, customTricks, addCustomCard, deleteCustomCard } =
-    useCustomFormulas();
+  const {
+    customRecords,
+    customCoreFormulas,
+    customTricks,
+    addCustomCard,
+    deleteCustomCard,
+    replaceCustomRecords,
+  } = useCustomFormulas();
+
+  const handleApplyRemote = useCallback(
+    (nextState: typeof storage, nextCards: typeof customRecords) => {
+      replaceStorage(nextState);
+      replaceCustomRecords(nextCards);
+    },
+    [replaceStorage, replaceCustomRecords],
+  );
+
+  const cloudSync = useCloudSync({
+    storage,
+    customRecords,
+    onApplyRemote: handleApplyRemote,
+  });
+
+  const handleDeleteCustomCard = useCallback(
+    (id: string) => {
+      deleteCustomCard(id);
+      cloudSync.markCustomCardDeleted(id);
+    },
+    [deleteCustomCard, cloudSync],
+  );
+
+  const handleResetDrillProgress = useCallback(() => {
+    resetDrillProgress();
+    cloudSync.markDrillReset();
+  }, [resetDrillProgress, cloudSync]);
+
+  const handleResetTrickProgress = useCallback(() => {
+    resetTrickProgress();
+    cloudSync.markTrickReset();
+  }, [resetTrickProgress, cloudSync]);
 
   const {
     config: aiConfig,
@@ -118,7 +161,26 @@ export default function App() {
       examBestTotalScore={examBestTotalScore}
       examMaxTotalScore={examMaxTotalScore}
       mockAttemptCount={storage.exam.mockHistory.length}
+      syncStatus={cloudSync.status}
+      onOpenSyncModal={() => setIsSyncModalOpen(true)}
     >
+      {cloudSync.pairingNotice && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>{cloudSync.pairingNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={cloudSync.dismissPairingNotice}
+            aria-label="关闭提示"
+            className="rounded-lg p-1 hover:bg-emerald-500/20 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {workspace === 'lab' ? (
         <>
           {activeTab === 'drill' && (
@@ -129,8 +191,8 @@ export default function App() {
               isAiConfigured={isAiConfigured}
               onRecordOutcome={recordDrillOutcome}
               onAddCustomCard={addCustomCard}
-              onDeleteCustomCard={deleteCustomCard}
-              onResetDrill={resetDrillProgress}
+              onDeleteCustomCard={handleDeleteCustomCard}
+              onResetDrill={handleResetDrillProgress}
             />
           )}
 
@@ -146,8 +208,8 @@ export default function App() {
               onCompleteProblem={recordTriggerResult}
               onRecordTrickOutcome={recordTrickOutcome}
               onAddCustomTrick={addCustomCard}
-              onDeleteCustomTrick={deleteCustomCard}
-              onResetTrickProgress={resetTrickProgress}
+              onDeleteCustomTrick={handleDeleteCustomCard}
+              onResetTrickProgress={handleResetTrickProgress}
             />
           )}
 
@@ -167,6 +229,24 @@ export default function App() {
           onFinishMockPaper={recordMockExamSummary}
         />
       )}
+
+      <SyncModal
+        isOpen={isSyncModalOpen}
+        onClose={() => setIsSyncModalOpen(false)}
+        syncKey={cloudSync.syncKey}
+        isEnabled={cloudSync.isEnabled}
+        status={cloudSync.status}
+        lastSyncedAt={cloudSync.lastSyncedAt}
+        lastRevision={cloudSync.lastRevision}
+        errorMessage={cloudSync.errorMessage}
+        onEnableNewSync={cloudSync.enableNewSync}
+        onBindSyncKey={cloudSync.bindExistingSyncKey}
+        onSyncNow={cloudSync.syncNow}
+        onUnbindLocal={cloudSync.unbindLocal}
+        onDeleteCloudAndUnbind={cloudSync.deleteCloudAndUnbind}
+        onExportBackupJson={cloudSync.exportBackupJson}
+        onImportBackupJson={cloudSync.importBackupJson}
+      />
     </AppShell>
   );
 }

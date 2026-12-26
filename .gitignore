@@ -4,4 +4,8 @@ dist-ssr
 *.local
 .env
 .env.*
+.dev.vars*
+.cf
+.cloudflare
+.wrangler
 .DS_Store

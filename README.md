@@ -1,5 +1,7 @@
 # CalcCraft · 高数直觉实验室
 
+> 在线访问（Cloudflare Workers + D1 云同步 + PWA 离线支持）：https://calccraft.noamond1123.workers.dev
+
 交互式大学《高等数学（上）》学习工作台——通过 **「视觉直觉 + 公式条件反射 + 解题决策拆解 + 大学期末真题模拟演练」** 克服看课本学不进去的痛点。
 
 ## 功能概览
@@ -24,10 +26,11 @@
   - 内置 4 套组卷方案（5 题标准期末全真小卷 / 4 题高频计算速通卷 / 4 题压轴冲刺卷 / 10 题 100 分全卷），支持暂停/继续计时、按步骤踩坑折算部分分、交卷成绩单与一键单独复盘。
 
 ## 技术栈
-- **前端框架**：Vite + React 19 + TypeScript (`strict: true`) + Tailwind CSS v4
+- **前端框架**：Vite 8 + React 19 + TypeScript (`strict: true`) + Tailwind CSS v4
 - **公式渲染**：KaTeX 严格封装（`<MathFormula />` / `<RichMathText />` / `<AiMathText />`，全站零原始 `$` 或 `\` 源码泄漏）
-- **数据存储**：纯浏览器 `localStorage` 本地持久化（公式进度、技巧进度、期末成绩、自定义卡片、AI 接口配置均独立存储）
-- **BYOK AI 助教**：兼容任意 OpenAI Chat Completions 接口（阿里云百炼、DeepSeek、硅基流动、Gemini、OpenAI、OpenRouter、本地 Ollama 等），API Key 仅保存在用户本地浏览器，绝不上传第三方服务器。
+- **公网托管与多端云同步**：Cloudflare Workers + Static Assets + D1（SQLite）+ PWA 离线缓存；支持免注册生成高强度同步码与扫码配对，手机 ↔ 电脑自动双向合并进度，另支持离线 JSON 备份与纯净链接分享给同学
+- **数据存储与隐私边界**：四键隔离持久化（学习进度、自定义卡片、云同步配置、AI 接口配置互不干扰）；AI API Key（BYOK）永远只保存在各自浏览器本地，绝不上传云端或分享给他人
+- **BYOK AI 助教**：兼容任意 OpenAI Chat Completions 接口（阿里云百炼、DeepSeek、硅基流动、Gemini、OpenAI、OpenRouter、本地 Ollama 等）
 
 ## 本地与手机一键启动
 
@@ -44,9 +47,10 @@ npm install
 npm run dev:lan   # 自动打开电脑浏览器 + 输出手机局域网扫码二维码
 ```
 
-生产构建：
+生产构建与部署至 Cloudflare Workers + D1：
 
 ```bash
 npm run build
-npm run preview
+npx cf auth login   # 首次部署时浏览器授权登录 Cloudflare
+npm run cf:deploy   # 一键发布前端静态资源 + /api/sync 云同步 Worker
 ```

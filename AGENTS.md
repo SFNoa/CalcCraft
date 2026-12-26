@@ -17,15 +17,16 @@ This file defines mandatory project conventions for any AI coding agent or contr
 
 ## 4. Non-Destructive Persistence & Stable IDs
 - Preserve all existing stable card/problem IDs (`td-*`, `ei-*`, `mc-*`, `bi-*`, `tk-*`, `tb-*`, `fe-*`).
-- Maintain strict three-key `localStorage` isolation:
+- Maintain strict four-key `localStorage` isolation:
   - `calccraft_state_v1` (theme + drill progress + trigger/trick progress + exam records)
-  - `calccraft_ai_config_v1` (BYOK API key / base URL / model — never wiped by progress resets)
+  - `calccraft_ai_config_v1` (BYOK API key / base URL / model — strictly local, NEVER synced to cloud or exported in JSON backups, never wiped by progress resets)
   - `calccraft_custom_cards_v1` (user custom formulas & custom tricks — never wiped by progress resets)
-- Any new fields added to `CalcCraftStorage` MUST have backward-compatible defaults and defensive sanitization in `src/hooks/useAppStorage.ts`.
+  - `calccraft_sync_config_v1` (cloud sync key, revision, last synced timestamp, reset/deletion tombstones)
+- Any new fields added to `CalcCraftStorage` MUST have backward-compatible defaults and defensive sanitization in `src/hooks/useAppStorage.ts` and `src/utils/syncMerge.ts`.
 
 ## 5. Pre-Commit Verification
 - Before committing or pushing, always verify:
-  1. `npx tsc --noEmit` passes with 0 errors.
+  1. `npm run typecheck` (`tsc --noEmit` + `tsc -p tsconfig.worker.json --noEmit`) passes with 0 errors.
   2. `npm run build` succeeds cleanly.
   3. All KaTeX expressions across `FORMULAS`, `EXAM_TRICKS`, `TRIGGER_PROBLEMS`, `FINAL_EXAM_PROBLEMS`, and Sandbox presets validate with 0 failures under `validateTex.ts`.
 - Never run `git push --force` on `main`; always append clean commits.

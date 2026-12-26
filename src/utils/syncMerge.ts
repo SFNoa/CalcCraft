@@ -1,0 +1,685 @@
+import type { CustomFormulaRecord } from '../hooks/useCustomFormulas';
+import {
+  FORMULA_CATEGORIES,
+  TRICK_TOPICS,
+  type FormulaCategory,
+  type TrickTopicTag,
+} from '../types/math';
+import type {
+  CalcCraftStorage,
+  ExamProblemRecord,
+  FormulaProgress,
+  MockExamSummary,
+  ThemeMode,
+  TriggerRecord,
+} from '../types/storage';
+import type { BackupEnvelope, SyncMeta, SyncPayload } from '../types/sync';
+import { DEFAULT_WEIGHT, MAX_WEIGHT, MIN_WEIGHT } from './weightedPicker';
+
+const SYNC_KEY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+const TOMBSTONE_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
+const MAX_MOCK_HISTORY = 20;
+
+const VALID_CATEGORIES = new Set<string>([
+  ...FORMULA_CATEGORIES.map((c) => c.id),
+  'exam_tricks',
+]);
+const VALID_TRICK_TOPICS = new Set<string>(TRICK_TOPICS);
+
+export function createEmptySyncMeta(): SyncMeta {
+  return {
+    deletedCustomIds: {},
+  };
+}
+
+/**
+ * Generate a high-entropy, human-readable sync key using Web Crypto (~117 bits).
+ * Example: cc-k7m9-p4x2-w8q5-n3v6-r2t9-h5j8
+ */
+export function generateSyncKey(): string {
+  const bytes = new Uint8Array(24);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    throw new Error('当前环境不支持安全随机数生成 (Web Crypto)。');
+  }
+
+  let raw = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    raw += SYNC_KEY_ALPHABET[bytes[i] % SYNC_KEY_ALPHABET.length];
+  }
+  const groups = raw.match(/.{1,4}/g) ?? [raw];
+  return `cc-${groups.join('-')}`;
+}
+
+export function normalizeSyncKey(input: string): string {
+  return input.trim().replace(/\s+/g, '');
+}
+
+export function isValidSyncKey(input: string): boolean {
+  const key = normalizeSyncKey(input);
+  return /^[A-Za-z0-9_-]{16,128}$/.test(key);
+}
+
+function clampNum(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(max, Math.max(min, value));
+}
+
+function sanitizeFormulaProgress(raw: unknown): FormulaProgress | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const attempts = Math.max(0, Math.floor(clampNum(obj.attempts, 0, 1_000_000, 0)));
+  const correct = Math.min(
+    attempts,
+    Math.max(0, Math.floor(clampNum(obj.correct, 0, 1_000_000, 0))),
+  );
+  const wrongStreak = Math.max(0, Math.floor(clampNum(obj.wrongStreak, 0, 10_000, 0)));
+  const mastery = Math.round(clampNum(obj.mastery, 0, 100, 0));
+  const weight =
+    Math.round(clampNum(obj.weight, MIN_WEIGHT, MAX_WEIGHT, DEFAULT_WEIGHT) * 100) / 100;
+  const lastReviewedAt = Math.max(
+    0,
+    Math.floor(clampNum(obj.lastReviewedAt, 0, Number.MAX_SAFE_INTEGER, 0)),
+  );
+  return { attempts, correct, wrongStreak, mastery, weight, lastReviewedAt };
+}
+
+function sanitizeTriggerRecord(raw: unknown): TriggerRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  return {
+    completed: Boolean(obj.completed),
+    bestMistakes: Math.max(0, Math.floor(clampNum(obj.bestMistakes, 0, 10_000, 0))),
+    completedAt:
+      typeof obj.completedAt === 'number' && Number.isFinite(obj.completedAt)
+        ? Math.max(0, Math.floor(obj.completedAt))
+        : undefined,
+  };
+}
+
+function sanitizeExamRecord(raw: unknown): ExamProblemRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const maxScore = Math.max(1, Math.floor(clampNum(obj.maxScore, 1, 100, 10)));
+  return {
+    completed: Boolean(obj.completed),
+    bestScore: Math.floor(clampNum(obj.bestScore, 0, maxScore, 0)),
+    maxScore,
+    bestMistakes: Math.max(0, Math.floor(clampNum(obj.bestMistakes, 0, 10_000, 0))),
+    completedAt:
+      typeof obj.completedAt === 'number' && Number.isFinite(obj.completedAt)
+        ? Math.max(0, Math.floor(obj.completedAt))
+        : undefined,
+  };
+}
+
+function sanitizeMockSummary(raw: unknown): MockExamSummary | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.id !== 'string' || !obj.id.trim() || typeof obj.presetTitle !== 'string') {
+    return null;
+  }
+  const maxScore = Math.max(1, Math.floor(clampNum(obj.maxScore, 1, 500, 50)));
+  const problemCount = Math.max(1, Math.floor(clampNum(obj.problemCount, 1, 50, 5)));
+  return {
+    id: obj.id,
+    presetTitle: obj.presetTitle,
+    score: Math.floor(clampNum(obj.score, 0, maxScore, 0)),
+    maxScore,
+    elapsedSeconds: Math.max(0, Math.floor(clampNum(obj.elapsedSeconds, 0, 86_400, 0))),
+    problemCount,
+    perfectCount: Math.floor(clampNum(obj.perfectCount, 0, problemCount, 0)),
+    completedAt: Math.max(
+      0,
+      Math.floor(clampNum(obj.completedAt, 0, Number.MAX_SAFE_INTEGER, Date.now())),
+    ),
+  };
+}
+
+export function sanitizeStorageSnapshot(
+  raw: unknown,
+  fallbackTheme: ThemeMode = 'light',
+): CalcCraftStorage | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (obj.schemaVersion !== 1) return null;
+
+  const theme: ThemeMode =
+    obj.theme === 'dark' || obj.theme === 'light' ? obj.theme : fallbackTheme;
+
+  const rawDrill =
+    obj.drill && typeof obj.drill === 'object'
+      ? (obj.drill as Record<string, unknown>)
+      : {};
+  const rawItems =
+    rawDrill.items && typeof rawDrill.items === 'object'
+      ? (rawDrill.items as Record<string, unknown>)
+      : {};
+  const items: Record<string, FormulaProgress> = {};
+  for (const [id, entry] of Object.entries(rawItems)) {
+    const clean = sanitizeFormulaProgress(entry);
+    if (clean) items[id] = clean;
+  }
+
+  const totalAnswered = Math.max(
+    0,
+    Math.floor(clampNum(rawDrill.totalAnswered, 0, 10_000_000, 0)),
+  );
+  const totalCorrect = Math.min(
+    totalAnswered,
+    Math.max(0, Math.floor(clampNum(rawDrill.totalCorrect, 0, 10_000_000, 0))),
+  );
+  const currentCombo = Math.max(
+    0,
+    Math.floor(clampNum(rawDrill.currentCombo, 0, 1_000_000, 0)),
+  );
+  const bestCombo = Math.max(
+    currentCombo,
+    Math.floor(clampNum(rawDrill.bestCombo, 0, 1_000_000, 0)),
+  );
+
+  const rawTrigger =
+    obj.trigger && typeof obj.trigger === 'object'
+      ? (obj.trigger as Record<string, unknown>)
+      : {};
+  const rawRecords =
+    rawTrigger.records && typeof rawTrigger.records === 'object'
+      ? (rawTrigger.records as Record<string, unknown>)
+      : {};
+  const records: Record<string, TriggerRecord> = {};
+  for (const [id, entry] of Object.entries(rawRecords)) {
+    const clean = sanitizeTriggerRecord(entry);
+    if (clean) records[id] = clean;
+  }
+
+  const rawTrickItems =
+    rawTrigger.trickItems && typeof rawTrigger.trickItems === 'object'
+      ? (rawTrigger.trickItems as Record<string, unknown>)
+      : {};
+  const trickItems: Record<string, FormulaProgress> = {};
+  for (const [id, entry] of Object.entries(rawTrickItems)) {
+    const clean = sanitizeFormulaProgress(entry);
+    if (clean) trickItems[id] = clean;
+  }
+
+  const rawExam =
+    obj.exam && typeof obj.exam === 'object'
+      ? (obj.exam as Record<string, unknown>)
+      : {};
+  const rawExamRecords =
+    rawExam.records && typeof rawExam.records === 'object'
+      ? (rawExam.records as Record<string, unknown>)
+      : {};
+  const examRecords: Record<string, ExamProblemRecord> = {};
+  for (const [id, entry] of Object.entries(rawExamRecords)) {
+    const clean = sanitizeExamRecord(entry);
+    if (clean) examRecords[id] = clean;
+  }
+  const mockHistory = (Array.isArray(rawExam.mockHistory) ? rawExam.mockHistory : [])
+    .map(sanitizeMockSummary)
+    .filter((entry): entry is MockExamSummary => entry !== null)
+    .slice(0, MAX_MOCK_HISTORY);
+
+  return {
+    schemaVersion: 1,
+    theme,
+    drill: {
+      currentCombo,
+      bestCombo,
+      totalAnswered,
+      totalCorrect,
+      items,
+    },
+    trigger: {
+      records,
+      trickItems,
+    },
+    exam: {
+      records: examRecords,
+      mockHistory,
+    },
+  };
+}
+
+export function sanitizeCustomCardsSnapshot(raw: unknown): CustomFormulaRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const result: CustomFormulaRecord[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    if (
+      typeof obj.id !== 'string' ||
+      !obj.id.trim() ||
+      typeof obj.title !== 'string' ||
+      !obj.title.trim() ||
+      typeof obj.promptRaw !== 'string' ||
+      !obj.promptRaw.trim() ||
+      typeof obj.answerRaw !== 'string' ||
+      !obj.answerRaw.trim()
+    ) {
+      continue;
+    }
+
+    const category: FormulaCategory =
+      typeof obj.category === 'string' && VALID_CATEGORIES.has(obj.category)
+        ? (obj.category as FormulaCategory)
+        : 'exam_tricks';
+
+    const trickTopic: TrickTopicTag | undefined =
+      category === 'exam_tricks'
+        ? typeof obj.trickTopic === 'string' && VALID_TRICK_TOPICS.has(obj.trickTopic)
+          ? (obj.trickTopic as TrickTopicTag)
+          : '极限与连续'
+        : undefined;
+
+    const rawD = Array.isArray(obj.distractorsRaw) ? obj.distractorsRaw : [];
+    result.push({
+      id: obj.id,
+      category,
+      trickTopic,
+      title: obj.title.trim(),
+      promptRaw: obj.promptRaw.trim(),
+      answerRaw: obj.answerRaw.trim(),
+      distractorsRaw: [
+        typeof rawD[0] === 'string' ? rawD[0].trim() : '',
+        typeof rawD[1] === 'string' ? rawD[1].trim() : '',
+        typeof rawD[2] === 'string' ? rawD[2].trim() : '',
+      ],
+      mnemonicRaw: typeof obj.mnemonicRaw === 'string' ? obj.mnemonicRaw.trim() : '',
+      createdAt:
+        typeof obj.createdAt === 'number' && Number.isFinite(obj.createdAt)
+          ? Math.max(0, Math.floor(obj.createdAt))
+          : Date.now(),
+    });
+  }
+  return result;
+}
+
+export function sanitizeSyncMeta(raw: unknown, now = Date.now()): SyncMeta {
+  if (!raw || typeof raw !== 'object') {
+    return createEmptySyncMeta();
+  }
+  const obj = raw as Record<string, unknown>;
+  const drillResetAt =
+    typeof obj.drillResetAt === 'number' && Number.isFinite(obj.drillResetAt) && obj.drillResetAt > 0
+      ? Math.floor(obj.drillResetAt)
+      : undefined;
+  const trickResetAt =
+    typeof obj.trickResetAt === 'number' && Number.isFinite(obj.trickResetAt) && obj.trickResetAt > 0
+      ? Math.floor(obj.trickResetAt)
+      : undefined;
+
+  const deletedCustomIds: Record<string, number> = {};
+  if (obj.deletedCustomIds && typeof obj.deletedCustomIds === 'object') {
+    for (const [id, ts] of Object.entries(obj.deletedCustomIds as Record<string, unknown>)) {
+      if (
+        typeof ts === 'number' &&
+        Number.isFinite(ts) &&
+        ts > 0 &&
+        now - ts < TOMBSTONE_MAX_AGE_MS
+      ) {
+        deletedCustomIds[id] = Math.floor(ts);
+      }
+    }
+  }
+
+  return {
+    ...(drillResetAt ? { drillResetAt } : {}),
+    ...(trickResetAt ? { trickResetAt } : {}),
+    deletedCustomIds,
+  };
+}
+
+function mergeFormulaProgressEntry(
+  a: FormulaProgress | undefined,
+  b: FormulaProgress | undefined,
+  resetAt = 0,
+): FormulaProgress | undefined {
+  const validA = a && a.lastReviewedAt >= resetAt ? a : undefined;
+  const validB = b && b.lastReviewedAt >= resetAt ? b : undefined;
+  if (!validA) return validB ? { ...validB } : undefined;
+  if (!validB) return { ...validA };
+
+  if (validA.attempts !== validB.attempts) {
+    return validA.attempts > validB.attempts ? { ...validA } : { ...validB };
+  }
+  if (validA.lastReviewedAt !== validB.lastReviewedAt) {
+    return validA.lastReviewedAt > validB.lastReviewedAt ? { ...validA } : { ...validB };
+  }
+  return validA.mastery >= validB.mastery ? { ...validA } : { ...validB };
+}
+
+function mergeProgressMap(
+  localMap: Record<string, FormulaProgress>,
+  remoteMap: Record<string, FormulaProgress>,
+  resetAt = 0,
+): Record<string, FormulaProgress> {
+  const keys = new Set([...Object.keys(localMap), ...Object.keys(remoteMap)]);
+  const merged: Record<string, FormulaProgress> = {};
+  for (const key of keys) {
+    const entry = mergeFormulaProgressEntry(localMap[key], remoteMap[key], resetAt);
+    if (entry) {
+      merged[key] = entry;
+    }
+  }
+  return merged;
+}
+
+function latestReviewedAt(items: Record<string, FormulaProgress>): number {
+  let maxTs = 0;
+  for (const item of Object.values(items)) {
+    if (item.lastReviewedAt > maxTs) maxTs = item.lastReviewedAt;
+  }
+  return maxTs;
+}
+
+export function mergeSyncMeta(local: SyncMeta, remote: SyncMeta, now = Date.now()): SyncMeta {
+  const drillResetAt = Math.max(local.drillResetAt ?? 0, remote.drillResetAt ?? 0) || undefined;
+  const trickResetAt = Math.max(local.trickResetAt ?? 0, remote.trickResetAt ?? 0) || undefined;
+
+  const deletedCustomIds: Record<string, number> = {};
+  const allDeletedIds = new Set([
+    ...Object.keys(local.deletedCustomIds),
+    ...Object.keys(remote.deletedCustomIds),
+  ]);
+  for (const id of allDeletedIds) {
+    const ts = Math.max(local.deletedCustomIds[id] ?? 0, remote.deletedCustomIds[id] ?? 0);
+    if (ts > 0 && now - ts < TOMBSTONE_MAX_AGE_MS) {
+      deletedCustomIds[id] = ts;
+    }
+  }
+
+  return {
+    ...(drillResetAt ? { drillResetAt } : {}),
+    ...(trickResetAt ? { trickResetAt } : {}),
+    deletedCustomIds,
+  };
+}
+
+export function mergeCalcCraftStorage(
+  local: CalcCraftStorage,
+  remote: CalcCraftStorage,
+  mergedMeta: SyncMeta,
+): CalcCraftStorage {
+  const drillResetAt = mergedMeta.drillResetAt ?? 0;
+  const trickResetAt = mergedMeta.trickResetAt ?? 0;
+
+  const mergedDrillItems = mergeProgressMap(
+    local.drill.items,
+    remote.drill.items,
+    drillResetAt,
+  );
+  const mergedTrickItems = mergeProgressMap(
+    local.trigger.trickItems,
+    remote.trigger.trickItems,
+    trickResetAt,
+  );
+
+  // Drill summary counters respect resetAt when a device intentionally cleared drill history
+  const localLatest = latestReviewedAt(local.drill.items);
+  const remoteLatest = latestReviewedAt(remote.drill.items);
+  const localStaleFromReset = drillResetAt > 0 && localLatest < drillResetAt;
+  const remoteStaleFromReset = drillResetAt > 0 && remoteLatest < drillResetAt;
+
+  let totalAnswered = 0;
+  let totalCorrect = 0;
+  let currentCombo = 0;
+  let bestCombo = 0;
+
+  if (localStaleFromReset && remoteStaleFromReset) {
+    totalAnswered = 0;
+    totalCorrect = 0;
+    currentCombo = 0;
+    bestCombo = 0;
+  } else if (localStaleFromReset) {
+    totalAnswered = remote.drill.totalAnswered;
+    totalCorrect = remote.drill.totalCorrect;
+    currentCombo = remote.drill.currentCombo;
+    bestCombo = remote.drill.bestCombo;
+  } else if (remoteStaleFromReset) {
+    totalAnswered = local.drill.totalAnswered;
+    totalCorrect = local.drill.totalCorrect;
+    currentCombo = local.drill.currentCombo;
+    bestCombo = local.drill.bestCombo;
+  } else {
+    const preferLocal =
+      local.drill.totalAnswered !== remote.drill.totalAnswered
+        ? local.drill.totalAnswered > remote.drill.totalAnswered
+        : localLatest >= remoteLatest;
+    const primary = preferLocal ? local.drill : remote.drill;
+    const sumItemAttempts = Object.entries(mergedDrillItems)
+      .filter(([id]) => !id.startsWith('tk-'))
+      .reduce((acc, [, v]) => acc + v.attempts, 0);
+    const sumItemCorrect = Object.entries(mergedDrillItems)
+      .filter(([id]) => !id.startsWith('tk-'))
+      .reduce((acc, [, v]) => acc + v.correct, 0);
+
+    totalAnswered = Math.max(primary.totalAnswered, sumItemAttempts);
+    totalCorrect = Math.min(totalAnswered, Math.max(primary.totalCorrect, sumItemCorrect));
+    currentCombo = primary.currentCombo;
+    bestCombo = Math.max(local.drill.bestCombo, remote.drill.bestCombo, currentCombo);
+  }
+
+  // Trigger problem records
+  const triggerIds = new Set([
+    ...Object.keys(local.trigger.records),
+    ...Object.keys(remote.trigger.records),
+  ]);
+  const triggerRecords: Record<string, TriggerRecord> = {};
+  for (const id of triggerIds) {
+    const a = local.trigger.records[id];
+    const b = remote.trigger.records[id];
+    if (a && b) {
+      const completed = a.completed || b.completed;
+      const bestMistakes =
+        a.completed && b.completed
+          ? Math.min(a.bestMistakes, b.bestMistakes)
+          : a.completed
+            ? a.bestMistakes
+            : b.bestMistakes;
+      const completedAt = Math.max(a.completedAt ?? 0, b.completedAt ?? 0) || undefined;
+      triggerRecords[id] = { completed, bestMistakes, completedAt };
+    } else if (a) {
+      triggerRecords[id] = { ...a };
+    } else if (b) {
+      triggerRecords[id] = { ...b };
+    }
+  }
+
+  // Final exam problem records
+  const examIds = new Set([
+    ...Object.keys(local.exam.records),
+    ...Object.keys(remote.exam.records),
+  ]);
+  const examRecords: Record<string, ExamProblemRecord> = {};
+  for (const id of examIds) {
+    const a = local.exam.records[id];
+    const b = remote.exam.records[id];
+    if (a && b) {
+      const completed = a.completed || b.completed;
+      const maxScore = Math.max(a.maxScore, b.maxScore);
+      const bestScore =
+        a.completed && b.completed
+          ? Math.max(a.bestScore, b.bestScore)
+          : a.completed
+            ? a.bestScore
+            : b.bestScore;
+      const bestMistakes =
+        a.completed && b.completed
+          ? Math.min(a.bestMistakes, b.bestMistakes)
+          : a.completed
+            ? a.bestMistakes
+            : b.bestMistakes;
+      const completedAt = Math.max(a.completedAt ?? 0, b.completedAt ?? 0) || undefined;
+      examRecords[id] = {
+        completed,
+        bestScore: Math.min(maxScore, bestScore),
+        maxScore,
+        bestMistakes,
+        completedAt,
+      };
+    } else if (a) {
+      examRecords[id] = { ...a };
+    } else if (b) {
+      examRecords[id] = { ...b };
+    }
+  }
+
+  // Mock exam history deduplicated by ID
+  const mockById = new Map<string, MockExamSummary>();
+  for (const entry of [...local.exam.mockHistory, ...remote.exam.mockHistory]) {
+    const prev = mockById.get(entry.id);
+    if (!prev || entry.completedAt > prev.completedAt) {
+      mockById.set(entry.id, { ...entry });
+    }
+  }
+  const mockHistory = [...mockById.values()]
+    .sort((a, b) => b.completedAt - a.completedAt)
+    .slice(0, MAX_MOCK_HISTORY);
+
+  return {
+    schemaVersion: 1,
+    // Keep current device's light/dark theme preference
+    theme: local.theme,
+    drill: {
+      currentCombo,
+      bestCombo,
+      totalAnswered,
+      totalCorrect,
+      items: mergedDrillItems,
+    },
+    trigger: {
+      records: triggerRecords,
+      trickItems: mergedTrickItems,
+    },
+    exam: {
+      records: examRecords,
+      mockHistory,
+    },
+  };
+}
+
+export function mergeCustomCards(
+  local: CustomFormulaRecord[],
+  remote: CustomFormulaRecord[],
+  mergedMeta: SyncMeta,
+): CustomFormulaRecord[] {
+  const byId = new Map<string, CustomFormulaRecord>();
+  for (const card of [...local, ...remote]) {
+    const deletedAt = mergedMeta.deletedCustomIds[card.id];
+    if (deletedAt && deletedAt >= card.createdAt) {
+      continue;
+    }
+    const existing = byId.get(card.id);
+    if (!existing || card.createdAt > existing.createdAt) {
+      byId.set(card.id, { ...card });
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function mergeSyncPayloads(
+  local: SyncPayload,
+  remote: SyncPayload,
+  now = Date.now(),
+): SyncPayload {
+  const mergedMeta = mergeSyncMeta(local.meta, remote.meta, now);
+  return {
+    schemaVersion: 1,
+    state: mergeCalcCraftStorage(local.state, remote.state, mergedMeta),
+    customCards: mergeCustomCards(local.customCards, remote.customCards, mergedMeta),
+    meta: mergedMeta,
+  };
+}
+
+function stableSortObject(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stableSortObject);
+  }
+  if (value && typeof value === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const v = (value as Record<string, unknown>)[key];
+      if (v !== undefined) {
+        sorted[key] = stableSortObject(v);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Canonical fingerprint ignoring device-local `theme`, so pulling identical
+ * content never triggers redundant push loops.
+ */
+export function computeSyncFingerprint(payload: SyncPayload): string {
+  return JSON.stringify(
+    stableSortObject({
+      schemaVersion: payload.schemaVersion,
+      drill: payload.state.drill,
+      trigger: payload.state.trigger,
+      exam: payload.state.exam,
+      customCards: payload.customCards,
+      meta: payload.meta,
+    }),
+  );
+}
+
+export function buildBackupEnvelope(
+  state: CalcCraftStorage,
+  customCards: CustomFormulaRecord[],
+  meta: SyncMeta,
+): BackupEnvelope {
+  return {
+    app: 'CalcCraft',
+    backupVersion: 1,
+    exportedAt: Date.now(),
+    state,
+    customCards,
+    meta,
+  };
+}
+
+export function parseBackupEnvelope(
+  rawText: string,
+  fallbackTheme: ThemeMode,
+): { payload: SyncPayload; exportedAt: number | null } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('文件不是有效的 JSON 格式。');
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('备份文件结构无效。');
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  // Accept both our BackupEnvelope format and raw SyncPayload format
+  const rawState = obj.state ?? (obj.schemaVersion === 1 ? obj : null);
+  const cleanState = sanitizeStorageSnapshot(rawState, fallbackTheme);
+  if (!cleanState) {
+    throw new Error('未识别到有效的 CalcCraft 学习进度数据。');
+  }
+
+  const cleanCards = sanitizeCustomCardsSnapshot(obj.customCards);
+  const cleanMeta = sanitizeSyncMeta(obj.meta);
+  const exportedAt =
+    typeof obj.exportedAt === 'number' && Number.isFinite(obj.exportedAt)
+      ? obj.exportedAt
+      : null;
+
+  return {
+    payload: {
+      schemaVersion: 1,
+      state: cleanState,
+      customCards: cleanCards,
+      meta: cleanMeta,
+    },
+    exportedAt,
+  };
+}
