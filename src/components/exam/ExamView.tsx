@@ -807,14 +807,14 @@ export function ExamView({
   return (
     <div className="space-y-5">
       {/* Top 3 KPI Stats Strip */}
-      <section className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs sm:p-4">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>真题已通关</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span className="font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
               {completedCount}
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -823,13 +823,13 @@ export function ExamView({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs sm:p-4">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>累计最高得分</span>
             <Award className="h-4 w-4 text-amber-500" />
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span className="font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
               {bestTotalScore}
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -841,7 +841,7 @@ export function ExamView({
         <button
           type="button"
           onClick={() => onChangeSubTab('mock')}
-          className="rounded-2xl border border-amber-500/35 bg-amber-500/8 p-4 text-left shadow-xs transition hover:border-amber-500 hover:bg-amber-500/12 cursor-pointer"
+          className="col-span-2 rounded-2xl border border-amber-500/35 bg-amber-500/8 p-3.5 text-left shadow-xs transition hover:border-amber-500 hover:bg-amber-500/12 cursor-pointer sm:col-span-1 sm:p-4"
         >
           <div className="flex items-center justify-between text-xs text-amber-800 dark:text-amber-300">
             <span>全真模拟小卷</span>

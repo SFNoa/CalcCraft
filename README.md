@@ -29,11 +29,19 @@
 - **数据存储**：纯浏览器 `localStorage` 本地持久化（公式进度、技巧进度、期末成绩、自定义卡片、AI 接口配置均独立存储）
 - **BYOK AI 助教**：兼容任意 OpenAI Chat Completions 接口（阿里云百炼、DeepSeek、硅基流动、Gemini、OpenAI、OpenRouter、本地 Ollama 等），API Key 仅保存在用户本地浏览器，绝不上传第三方服务器。
 
-## 本地运行
+## 本地与手机一键启动
+
+### 方式 1：Windows 双击一键启动（推荐，自带手机扫码二维码）
+- 直接双击根目录的 **`Start-CalcCraft.bat`**：
+  - 自动启动本地与局域网服务（监听 `0.0.0.0:5173`）并打开电脑浏览器；
+  - 自动过滤代理/虚拟机网卡，识别真实 Wi-Fi IP 并在终端打印**手机扫码二维码**（同一 Wi-Fi 下手机扫码直达，支持「添加到主屏幕」）。
+- 双击 **`Install-Shortcut.bat`** 可一键在桌面和开始菜单生成 `CalcCraft` 快捷方式（之后按 `Win` 键搜 `CalcCraft` 回车即可启动）。
+
+### 方式 2：命令行运行
 
 ```bash
 npm install
-npm run dev
+npm run dev:lan   # 自动打开电脑浏览器 + 输出手机局域网扫码二维码
 ```
 
 生产构建：

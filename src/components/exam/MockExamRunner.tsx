@@ -296,7 +296,7 @@ export function MockExamRunner({
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-3 border-t border-[var(--border-subtle)] pt-4">
+          <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-3">
             <div className="rounded-xl bg-[var(--bg-canvas)] px-3.5 py-2.5">
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
                 实际用时

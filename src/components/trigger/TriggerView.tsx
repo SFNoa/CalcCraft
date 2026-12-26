@@ -588,12 +588,12 @@ export function TriggerView({
       {/* Top Dual-Section Tab Bar */}
       <section
         aria-label="解题触发分区切换"
-        className="grid grid-cols-2 gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 shadow-xs"
+        className="grid grid-cols-2 gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 shadow-xs sm:gap-2.5 sm:p-2"
       >
         <button
           type="button"
           onClick={() => setActiveSection('problems')}
-          className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition cursor-pointer ${
+          className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition cursor-pointer sm:px-4 sm:py-3 ${
             activeSection === 'problems'
               ? 'bg-indigo-600 text-white shadow-xs shadow-indigo-600/20'
               : 'bg-transparent text-slate-700 hover:bg-[var(--bg-canvas)] dark:text-slate-200'
@@ -636,7 +636,7 @@ export function TriggerView({
         <button
           type="button"
           onClick={() => setActiveSection('tricks')}
-          className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition cursor-pointer ${
+          className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2.5 text-left transition cursor-pointer sm:px-4 sm:py-3 ${
             activeSection === 'tricks'
               ? 'bg-indigo-600 text-white shadow-xs shadow-indigo-600/20'
               : 'bg-transparent text-slate-700 hover:bg-[var(--bg-canvas)] dark:text-slate-200'
@@ -693,47 +693,47 @@ export function TriggerView({
       ) : (
         <>
           {/* Top Stats Strip */}
-      <section className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>已通关母题</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+      <section className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-xs sm:p-4">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
+            <span className="truncate">已通关母题</span>
+            <CheckCircle2 className="hidden h-4 w-4 shrink-0 text-emerald-500 sm:block" />
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+          <div className="mt-1.5 flex items-baseline gap-1 sm:mt-2 sm:gap-1.5">
+            <span className="font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
               {completedCount}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
               / {TRIGGER_PROBLEMS.length} 题
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>零踩坑完美</span>
-            <Trophy className="h-4 w-4 text-amber-500" />
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-xs sm:p-4">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
+            <span className="truncate">零踩坑完美</span>
+            <Trophy className="hidden h-4 w-4 shrink-0 text-amber-500 sm:block" />
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+          <div className="mt-1.5 flex items-baseline gap-1 sm:mt-2 sm:gap-1.5">
+            <span className="font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
               {perfectCount}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
               题一次过
             </span>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>决策关卡总数</span>
-            <Award className="h-4 w-4 text-indigo-500" />
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-xs sm:p-4">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
+            <span className="truncate">决策关卡数</span>
+            <Award className="hidden h-4 w-4 shrink-0 text-indigo-500 sm:block" />
           </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+          <div className="mt-1.5 flex items-baseline gap-1 sm:mt-2 sm:gap-1.5">
+            <span className="font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
               {totalStepsCount}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 sm:text-xs">
               步拆解
             </span>
           </div>
