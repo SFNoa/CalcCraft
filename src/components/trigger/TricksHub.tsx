@@ -647,7 +647,7 @@ export function TricksHub({
                             )}
                           </div>
                           {trick.mnemonicFormulaTex && (
-                            <div className="rounded-lg border border-emerald-500/20 bg-[var(--bg-surface)] px-3 py-2 text-xs text-slate-900 dark:text-slate-100">
+                            <div className="cc-mnemonic-formula rounded-lg border border-emerald-500/20 bg-[var(--bg-surface)] px-3 py-2 text-xs text-slate-900 dark:text-slate-100">
                               <MathFormula tex={trick.mnemonicFormulaTex} block />
                             </div>
                           )}

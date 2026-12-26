@@ -240,7 +240,7 @@ export function TrickAiCard({
   const showAnswerPanel = isCleared || revealedDirectly;
 
   return (
-    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
+    <div className="cc-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
       {/* Header Meta */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -278,7 +278,7 @@ export function TrickAiCard({
       </div>
 
       {/* Trigger Signal Prompt */}
-      <div className="mt-5 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-7">
+      <div className="cc-prompt-stage mt-5 flex min-h-36 flex-col items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-7">
         {item.conditionTex && (
           <div className="mb-3 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-slate-600 dark:text-slate-300">
             <span className="mr-1.5 text-slate-400">条件</span>
@@ -387,7 +387,16 @@ export function TrickAiCard({
                     ) : (
                       <Send className="h-3.5 w-3.5" />
                     )}
-                    <span>{isJudging ? 'AI 判定中…' : '提交思路 (Ctrl+Enter)'}</span>
+                    <span>
+                      {isJudging ? (
+                        'AI 判定中…'
+                      ) : (
+                        <>
+                          提交思路
+                          <span className="desktop-only-hint"> (Ctrl+Enter)</span>
+                        </>
+                      )}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -501,7 +510,10 @@ export function TrickAiCard({
                   onClick={() => onNextRef.current()}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 cursor-pointer"
                 >
-                  <span>下一招 (Enter)</span>
+                  <span>
+                    下一招
+                    <span className="desktop-only-hint"> (Enter)</span>
+                  </span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
               </div>
@@ -543,7 +555,7 @@ export function TrickAiCard({
                 </div>
 
                 {item.mnemonicFormulaTex && (
-                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-slate-900 dark:text-slate-100">
+                  <div className="cc-mnemonic-formula rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-slate-900 dark:text-slate-100">
                     <MathFormula tex={item.mnemonicFormulaTex} block />
                   </div>
                 )}

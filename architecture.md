@@ -88,6 +88,7 @@ math_learn/
     │
     ├── hooks/
     │   ├── useTheme.ts                # 亮/暗色初始化与 DOM 类同步
+    │   ├── useDeviceProfile.ts        # UA + 触控/视口终端分级（data-device="mobile" | "desktop"）
     │   ├── useAppStorage.ts           # calccraft_state_v1 统一持久化、边界清洗、tk-* 无损迁移与云端替换接口
     │   ├── useAiConfig.ts             # calccraft_ai_config_v1 BYOK 配置持久化（纯本地，绝不上传）
     │   ├── useCustomFormulas.ts       # calccraft_custom_cards_v1 自定义卡片持久化与公式/技巧自动分流
@@ -95,6 +96,7 @@ math_learn/
     │   └── useCanvasSize.ts           # ResizeObserver + devicePixelRatio 高清适配 Hook
     │
     ├── utils/
+    │   ├── deviceProfile.ts           # User-Agent Client Hints / UA / 触控视口综合判定逻辑
     │   ├── weightedPicker.ts          # 平衡权重抽题（上限 3.0、3 题滚动冷却、未练优先、独立薄弱判定）
     │   ├── syncMerge.ts               # 确定性无损深合并引擎（支持重置时间戳、卡片删除墓碑、无主题指纹与 JSON 备份解析）
     │   ├── parseAiMath.ts             # AI 与用户自定义输入混排解析器（逐段 KaTeX 校验与防漏码降级）
@@ -198,11 +200,12 @@ export interface FormulaItem {
 
 ## 4. KaTeX 零漏码安全渲染管线
 
-1. **静态内容层**：全部数据文件强制使用 `String.raw` + `RichTextSegment[]`，严禁外层 `$` / `$$` 和 Markdown `**`；`<MathFormula />` 唯一出口渲染，`.math-scroll-x` / `.math-formula-block` 统一设置 `overflow-x: auto; overflow-y: hidden`（消除 Windows 选项卡片垂直滚动条并保障手机窄屏横向平滑滚动）。
+1. **静态内容层**：全部数据文件强制使用 `String.raw` + `RichTextSegment[]`，严禁外层 `$` / `$$` 和 Markdown `**`；`<MathFormula />` 唯一出口渲染，内置基于 `ResizeObserver` + `document.fonts.ready` 的等比字号自适应（Auto-Fit，最小下限 `0.72`），在手机窄屏下无需左右拖动即可完整显示绝大多数块级与选项公式；仅在极端超长公式触及下限时切换左对齐防左端裁切并启用柔和渐隐横滑。
 2. **动态内容层（AI 回复 & 用户自定义卡片）**：
    - `parseAiMath.ts` 解析 `$...$`、`$$...$$`、`\(...\)`、`\[...\]` 及纯裸 LaTeX 表达式。
    - 每个数学片段渲染前均经过 `katex.renderToString(..., { throwOnError: true })` 严格试解析；若大模型输出损坏语法，自动安全清洗反斜杠与 `$` 符号，绝不向界面泄漏原始源码。
 3. **JSON 单反斜杠修复（`repairLatexInJsonStrings`）**：自动把 LLM 在 JSON 字符串中漏双写的 `\frac`、`\sin`、`\tan`、`\neq` 等单反斜杠修复为合法转义，确保 JSON 解析稳健。
+4. **双端终端分级与学院派移动端排版（`data-device="mobile" | "desktop"`）**：`index.html` 首屏同步检测 `navigator.userAgentData.mobile` + UA + 触控视口特征写入 `data-device`（零闪烁），配合 `useDeviceProfile.ts` 响应尺寸变化。PC 端保持原有布局不变；手机端应用学院派排版策略（原生系统字体栈、高分屏 KaTeX 视觉字号均衡、精简框套框嵌套、口诀图标并入标题行释放横向宽度、自动隐藏 `.desktop-only-hint` 桌面键盘快捷键提示、闪卡三档自评单行排布）。
 
 ---
 

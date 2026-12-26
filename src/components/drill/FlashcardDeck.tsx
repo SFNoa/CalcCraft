@@ -119,7 +119,7 @@ export function FlashcardDeck({
   }, [keyboardEnabled, phase, handleRate]);
 
   return (
-    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
+    <div className="cc-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
       {/* Header Meta */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -163,7 +163,7 @@ export function FlashcardDeck({
             setPhase('revealed');
           }
         }}
-        className={`mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-7 text-center transition sm:px-6 sm:py-9 ${
+        className={`cc-prompt-stage mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-7 text-center transition sm:px-6 sm:py-9 ${
           phase === 'front'
             ? 'cursor-pointer hover:border-indigo-400/70 dark:hover:border-indigo-500/50'
             : ''
@@ -206,7 +206,10 @@ export function FlashcardDeck({
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 cursor-pointer"
             >
               <Eye className="h-3.5 w-3.5" />
-              <span>揭晓答案 (Space)</span>
+              <span>
+                揭晓答案
+                <span className="desktop-only-hint"> (Space)</span>
+              </span>
             </button>
             <span className="text-xs text-slate-400 dark:text-slate-500">
               先在脑中默背核心结论或动作，再点击对照
@@ -234,65 +237,78 @@ export function FlashcardDeck({
       {phase === 'revealed' && (
         <div className="mt-5 space-y-2.5">
           <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-            如实自评刚才的条件反射速度（支持快捷键 1 / 2 / 3）：
+            如实自评刚才的条件反射速度
+            <span className="desktop-only-hint">（支持快捷键 1 / 2 / 3）</span>
           </p>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => handleRate('wrong')}
-              className="flex items-center justify-center gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-700 transition hover:bg-rose-500/20 dark:text-rose-300 cursor-pointer"
+              className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-2 py-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-500/20 dark:text-rose-300 sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-sm cursor-pointer"
             >
               <X className="h-4 w-4" />
-              <span>1 · 忘了</span>
-              <span className="text-[11px] font-normal opacity-75">高频重现</span>
+              <span>
+                <span className="desktop-only-hint">1 · </span>忘了
+              </span>
+              <span className="text-[10px] font-normal opacity-75 sm:text-[11px]">
+                高频重现
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => handleRate('fuzzy')}
-              className="flex items-center justify-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-700 transition hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
+              className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2 py-2.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-500/20 dark:text-amber-300 sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-sm cursor-pointer"
             >
               <HelpCircle className="h-4 w-4" />
-              <span>2 · 模糊</span>
-              <span className="text-[11px] font-normal opacity-75">稍后巩固</span>
+              <span>
+                <span className="desktop-only-hint">2 · </span>模糊
+              </span>
+              <span className="text-[10px] font-normal opacity-75 sm:text-[11px]">
+                稍后巩固
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => handleRate('mastered')}
-              className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-500 cursor-pointer"
+              className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-emerald-500/35 bg-emerald-600 px-2 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-500 sm:flex-row sm:gap-2 sm:px-4 sm:py-3 sm:text-sm cursor-pointer"
             >
               <Check className="h-4 w-4" />
-              <span>3 · 秒杀</span>
-              <span className="text-[11px] font-normal opacity-90">连击 +1</span>
+              <span>
+                <span className="desktop-only-hint">3 · </span>秒杀
+              </span>
+              <span className="text-[10px] font-normal opacity-90 sm:text-[11px]">
+                连击 +1
+              </span>
             </button>
           </div>
         </div>
       )}
 
       {phase === 'review_mnemonic' && (
-        <div className="mt-5 space-y-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 sm:p-5">
-          <div className="flex items-start gap-2.5">
-            <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div className="min-w-0 flex-1 space-y-2.5">
+        <div className="cc-mnemonic-box mt-5 space-y-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 sm:p-5">
+          <div className="min-w-0 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Lightbulb className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
                 {lastOutcome === 'wrong'
                   ? '记忆口诀（已加入错题强化，隔数题后安排回访）'
                   : '记忆口诀（已轻微提高复现权重，帮助固化记忆）'}
               </span>
-              {item.mnemonicFormulaTex && (
-                <div className="rounded-xl border border-amber-500/20 bg-white/80 px-3 py-2 text-slate-900 dark:bg-slate-900/60 dark:text-slate-100">
-                  <MathFormula
-                    tex={item.mnemonicFormulaTex}
-                    block
-                    ariaLabel="推导提示公式"
-                  />
-                </div>
-              )}
-              <p className="text-sm leading-7 text-slate-800 dark:text-slate-200">
-                <RichMathText segments={item.mnemonic} />
-              </p>
             </div>
+            {item.mnemonicFormulaTex && (
+              <div className="cc-mnemonic-formula rounded-xl border border-amber-500/20 bg-white/85 px-3 py-2 text-slate-900 dark:bg-slate-900/60 dark:text-slate-100">
+                <MathFormula
+                  tex={item.mnemonicFormulaTex}
+                  block
+                  ariaLabel="推导提示公式"
+                />
+              </div>
+            )}
+            <p className="cc-prose text-sm leading-7 text-slate-800 dark:text-slate-200">
+              <RichMathText segments={item.mnemonic} />
+            </p>
           </div>
 
           <div className="flex justify-end">
@@ -301,7 +317,10 @@ export function FlashcardDeck({
               onClick={() => onNextRef.current()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 cursor-pointer"
             >
-              <span>记住了，下一张 (Space)</span>
+              <span>
+                记住了，下一张
+                <span className="desktop-only-hint"> (Space)</span>
+              </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>

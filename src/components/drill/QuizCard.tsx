@@ -208,7 +208,7 @@ export function QuizCard({
   }, [keyboardEnabled, isAnswered, options.length, handleSelect]);
 
   return (
-    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
+    <div className="cc-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
       {/* Card Top Meta Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -246,7 +246,7 @@ export function QuizCard({
       </div>
 
       {/* Prompt Formula Stage */}
-      <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-6 text-center sm:px-6 sm:py-7">
+      <div className="cc-prompt-stage mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-6 text-center sm:px-6 sm:py-7">
         {item.conditionTex && (
           <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs text-slate-600 dark:text-slate-300">
             <span className="text-slate-400">条件</span>
@@ -255,7 +255,7 @@ export function QuizCard({
         )}
         {item.promptLead && item.promptLead.length > 0 && (
           <p
-            className={`mx-auto max-w-2xl leading-7 text-slate-700 dark:text-slate-200 ${
+            className={`cc-prose mx-auto max-w-2xl leading-7 text-slate-700 dark:text-slate-200 ${
               item.promptTex
                 ? 'mb-3 text-sm font-medium'
                 : 'text-base font-semibold sm:text-lg'
@@ -272,7 +272,7 @@ export function QuizCard({
       </div>
 
       {/* 4 Options Grid */}
-      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="cc-options-grid mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {options.map((opt, idx) => {
           const isSelected = selectedIndex === idx;
           let styleClasses =
@@ -301,24 +301,24 @@ export function QuizCard({
               type="button"
               disabled={isAnswered}
               onClick={() => handleSelect(idx)}
-              className={`group relative flex min-h-[4.75rem] w-full gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+              className={`cc-option-btn group relative flex min-h-[4.75rem] w-full gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
                 hasRichOptions ? 'items-start' : 'items-center'
               } ${isAnswered ? 'cursor-default' : 'cursor-pointer'} ${styleClasses}`}
             >
               <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors ${
+                className={`cc-option-badge flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors ${
                   hasRichOptions ? 'mt-0.5' : ''
                 } ${badgeClasses}`}
               >
                 {idx + 1}
               </span>
               {opt.segments ? (
-                <div className="min-w-0 flex-1 text-sm leading-7 text-slate-800 dark:text-slate-100">
+                <div className="cc-prose min-w-0 flex-1 text-sm leading-7 text-slate-800 dark:text-slate-100">
                   <RichMathText segments={opt.segments} />
                 </div>
               ) : (
-                <div className="math-scroll-x min-w-0 flex-1 py-1.5 text-slate-900 dark:text-slate-100">
-                  <MathFormula tex={opt.tex ?? ''} />
+                <div className="min-w-0 flex-1 py-1 text-slate-900 dark:text-slate-100">
+                  <MathFormula tex={opt.tex ?? ''} fit />
                 </div>
               )}
               {isAnswered && opt.isCorrect && (
@@ -343,11 +343,13 @@ export function QuizCard({
       {/* Feedback & Mnemonic Area */}
       {!isAnswered ? (
         <div className="mt-4 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
-          <span>支持键盘数字键 1 ~ {options.length} 极速作答</span>
+          <span className="desktop-only-hint">
+            支持键盘数字键 1 ~ {options.length} 极速作答
+          </span>
           <span>答错将自动提高该题复现权重</span>
         </div>
       ) : isCorrect ? (
-        <div className="mt-5 flex flex-col gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="cc-mnemonic-box mt-5 flex flex-col gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
             <Flame className="h-4 w-4 shrink-0" />
             <span>
@@ -360,33 +362,34 @@ export function QuizCard({
             onClick={() => onNextRef.current()}
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 cursor-pointer"
           >
-            <span>下一题 (Enter)</span>
+            <span>
+              下一题
+              <span className="desktop-only-hint"> (Enter)</span>
+            </span>
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
       ) : (
-        <div className="mt-5 space-y-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 sm:p-5">
-          <div className="flex items-start gap-2.5">
-            <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div className="min-w-0 flex-1 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                  记忆口诀（已加入错题强化，隔数题后安排回访）
-                </span>
-              </div>
-              {item.mnemonicFormulaTex && (
-                <div className="rounded-xl border border-amber-500/20 bg-white/80 px-3 py-2 text-slate-900 dark:bg-slate-900/60 dark:text-slate-100">
-                  <MathFormula
-                    tex={item.mnemonicFormulaTex}
-                    block
-                    ariaLabel="推导提示公式"
-                  />
-                </div>
-              )}
-              <p className="text-sm leading-7 text-slate-800 dark:text-slate-200">
-                <RichMathText segments={item.mnemonic} />
-              </p>
+        <div className="cc-mnemonic-box mt-5 space-y-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 sm:p-5">
+          <div className="min-w-0 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Lightbulb className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                记忆口诀（已加入错题强化，隔数题后安排回访）
+              </span>
             </div>
+            {item.mnemonicFormulaTex && (
+              <div className="cc-mnemonic-formula rounded-xl border border-amber-500/20 bg-white/85 px-3 py-2 text-slate-900 dark:bg-slate-900/60 dark:text-slate-100">
+                <MathFormula
+                  tex={item.mnemonicFormulaTex}
+                  block
+                  ariaLabel="推导提示公式"
+                />
+              </div>
+            )}
+            <p className="cc-prose text-sm leading-7 text-slate-800 dark:text-slate-200">
+              <RichMathText segments={item.mnemonic} />
+            </p>
           </div>
 
           <div className="flex justify-end">
@@ -395,7 +398,10 @@ export function QuizCard({
               onClick={() => onNextRef.current()}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 cursor-pointer"
             >
-              <span>记住了，下一题 (Enter)</span>
+              <span>
+                记住了，下一题
+                <span className="desktop-only-hint"> (Enter)</span>
+              </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>

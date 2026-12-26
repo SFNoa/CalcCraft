@@ -380,7 +380,7 @@ export function AppShell({
       </aside>
 
       {/* Mobile Top Header with Top-Level Workspace Toggle */}
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-3 py-2.5 backdrop-blur-md lg:hidden">
+      <header className="cc-header-mobile sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-3 py-2.5 backdrop-blur-md lg:hidden">
         <div className="flex shrink-0 items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-base font-serif italic text-white">
             ∫
@@ -442,7 +442,7 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="lg:pl-72">
-        <main className="mx-auto w-full max-w-5xl px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-8 lg:pb-12">
+        <main className="cc-main mx-auto w-full max-w-5xl px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-8 lg:pb-12">
           {/* Desktop Module Header */}
           <div className="mb-6 hidden items-center justify-between border-b border-[var(--border-subtle)] pb-4 lg:flex">
             <div>

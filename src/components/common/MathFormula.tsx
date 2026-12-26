@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import katex from 'katex';
 import {
   hasUnescapedDollar,
@@ -10,6 +10,14 @@ export interface MathFormulaProps {
   tex: string;
   /** true renders display-mode centered block math; false renders inline math. */
   block?: boolean;
+  /**
+   * Auto-scale formula font-size down proportionally when it overflows its
+   * container width (defaults to `true` for block formulas, `false` for prose inline math).
+   * Pass `fit` on standalone option/hint formulas so narrow phones never clip or scroll unnecessarily.
+   */
+  fit?: boolean;
+  /** Minimum proportional scale floor before falling back to smooth horizontal pan. */
+  minScale?: number;
   /** Extra Tailwind utility classes applied to the wrapper element. */
   className?: string;
   /** Optional accessible description for screen readers. */
@@ -24,9 +32,15 @@ interface RenderResult {
 export function MathFormula({
   tex,
   block = false,
+  fit,
+  minScale = 0.72,
   className = '',
   ariaLabel,
 }: MathFormulaProps) {
+  const shouldFit = fit ?? block;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+
   const result = useMemo<RenderResult>(() => {
     const { cleaned, stripped } = stripOuterMathDelimiters(tex);
 
@@ -58,6 +72,70 @@ export function MathFormula({
     }
   }, [tex, block]);
 
+  useLayoutEffect(() => {
+    if (!shouldFit || result.error !== null) return;
+    const container = containerRef.current;
+    const content = contentRef.current;
+    if (!container || !content) return;
+
+    const fitFormula = () => {
+      // Reset to 100% synchronously to measure true unscaled width before paint
+      content.style.fontSize = '';
+      const available = container.clientWidth - 2;
+      const natural = content.scrollWidth;
+
+      if (available <= 0 || natural <= 0) {
+        container.removeAttribute('data-overflow');
+        return;
+      }
+
+      if (natural > available) {
+        const rawRatio = available / natural;
+        const clamped = Math.max(
+          minScale,
+          Math.floor(rawRatio * 100) / 100,
+        );
+        content.style.fontSize = `${(clamped * 100).toFixed(1)}%`;
+
+        // After scaling to floor, check if genuinely still wider than container
+        const scaledWidth = content.scrollWidth;
+        if (scaledWidth > available + 2) {
+          container.setAttribute('data-overflow', 'true');
+        } else {
+          container.removeAttribute('data-overflow');
+        }
+      } else {
+        container.removeAttribute('data-overflow');
+      }
+    };
+
+    fitFormula();
+
+    // Re-measure once KaTeX web fonts finish loading so metrics are exact
+    let cancelled = false;
+    if (typeof document !== 'undefined' && 'fonts' in document) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) fitFormula();
+      });
+    }
+
+    if (typeof ResizeObserver === 'undefined') {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const observer = new ResizeObserver(() => {
+      fitFormula();
+    });
+    observer.observe(container);
+
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [shouldFit, result.html, result.error, minScale]);
+
   if (result.error !== null) {
     const FallbackTag = block ? 'div' : 'span';
     return (
@@ -71,14 +149,20 @@ export function MathFormula({
     );
   }
 
-  if (block) {
+  if (shouldFit) {
     return (
       <div
+        ref={containerRef}
         role="math"
         aria-label={ariaLabel}
-        className={`math-formula-block ${className}`.trim()}
-        dangerouslySetInnerHTML={{ __html: result.html ?? '' }}
-      />
+        className={`${block ? 'math-autofit-block' : 'math-autofit-inline'} ${className}`.trim()}
+      >
+        <div
+          ref={contentRef}
+          className="math-autofit-inner"
+          dangerouslySetInnerHTML={{ __html: result.html ?? '' }}
+        />
+      </div>
     );
   }
 

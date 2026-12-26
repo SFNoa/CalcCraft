@@ -46,3 +46,8 @@
 - [x] 新增 `SyncModal` 弹窗（同步状态、配对二维码、纯净分享链接、离线 JSON 导出/导入）并接入 `AppShell` PC/移动端入口
 - [x] 补全 PWA `manifest.webmanifest` 与生产环境 `sw.js` 离线缓存（绕过 `/api/*`，支持添加到手机主屏幕断网刷题）
 - [x] 完成 `cf auth login` 授权、创建远端 Cloudflare D1 数据库并执行 `cf deploy` 公网发布（线上地址：`https://calccraft.noamond1123.workers.dev`）
+
+## 阶段 10：手机/PC 双端 UA 分级适配与公式无横滑学院派排版
+- [x] 新增 `index.html` 首屏零闪烁 `data-device="mobile" | "desktop"` 检测与 `useDeviceProfile` / `deviceProfile.ts`（综合 UA Client Hints、移动端 UA 与触控视口），确保 PC 端零影响
+- [x] 升级 `<MathFormula />` 内置 `ResizeObserver` + `document.fonts.ready` 等比字号自适应缩放（Auto-Fit，最小 `0.72` 保底 + 极端超长左对齐防左端裁切与渐隐提示），覆盖所有块级公式与四选一/解题提示公式
+- [x] 落地 `html[data-device="mobile"]` 学院派排版与间距体系：优化原生字体栈与 KaTeX 视觉比例、压缩嵌套边距与卡片纵向留白、口诀图标并入标题行释放横向空间、闪卡三档自评单行排布、自动隐藏桌面键盘快捷键提示（`.desktop-only-hint`）

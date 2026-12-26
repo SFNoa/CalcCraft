@@ -14,10 +14,12 @@ import { useAiConfig } from './hooks/useAiConfig';
 import { useAppStorage } from './hooks/useAppStorage';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useCustomFormulas } from './hooks/useCustomFormulas';
+import { useDeviceProfile } from './hooks/useDeviceProfile';
 import type { AppTab, AppWorkspace, ExamSubTab } from './types/storage';
 import { isMasteredFormula } from './utils/weightedPicker';
 
 export default function App() {
+  useDeviceProfile();
   const [workspace, setWorkspace] = useState<AppWorkspace>('lab');
   const [activeTab, setActiveTab] = useState<AppTab>('drill');
   const [examSubTab, setExamSubTab] = useState<ExamSubTab>('bank');

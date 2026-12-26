@@ -294,10 +294,10 @@ export function DrillView({
     selectedCategory === 'all' ? 'trig_deriv' : selectedCategory;
 
   return (
-    <div className="space-y-5">
+    <div className="cc-stack flex flex-col gap-5">
       {/* Top KPI Stats Strip */}
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+      <section className="cc-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="cc-kpi-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>当前连击 Combo</span>
             <Flame
@@ -309,7 +309,7 @@ export function DrillView({
             />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {drillState.currentCombo}
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -318,13 +318,13 @@ export function DrillView({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+        <div className="cc-kpi-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>累计正确率</span>
             <Target className="h-4 w-4 text-emerald-500" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {overallAccuracy !== null ? `${overallAccuracy}%` : '--'}
             </span>
             <span className="truncate text-xs text-slate-500 dark:text-slate-400">
@@ -335,13 +335,13 @@ export function DrillView({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+        <div className="cc-kpi-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>已掌握卡片</span>
             <Award className="h-4 w-4 text-indigo-500" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {totalMastered}
             </span>
             <span className="truncate text-xs text-slate-500 dark:text-slate-400">
@@ -356,7 +356,7 @@ export function DrillView({
             e.currentTarget.blur();
             handleToggleWeakOnly();
           }}
-          className={`rounded-2xl border p-4 text-left shadow-xs transition cursor-pointer ${
+          className={`cc-kpi-card rounded-2xl border p-4 text-left shadow-xs transition cursor-pointer ${
             weakOnly
               ? 'border-amber-500/60 bg-amber-500/12 ring-1 ring-amber-500/30'
               : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-amber-400/60'
@@ -373,7 +373,7 @@ export function DrillView({
             />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {totalWeakCount}
             </span>
             <span className="truncate text-xs font-medium text-amber-700 dark:text-amber-300">
@@ -388,7 +388,7 @@ export function DrillView({
       </section>
 
       {/* Mode Switch & Filter Toolbar */}
-      <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+      <section className="cc-toolbar space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {/* Mode Segmented Control */}
           <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">

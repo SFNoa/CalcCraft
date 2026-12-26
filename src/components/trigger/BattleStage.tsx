@@ -319,7 +319,7 @@ export function BattleStage({
   }, [keyboardEnabled, isCleared, inputMode, options, handleChooseOption]);
 
   return (
-    <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
+    <section className="cc-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
       {/* Step Header & Input Mode Toggle */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -386,7 +386,7 @@ export function BattleStage({
       </div>
 
       {/* Current Mathematical State */}
-      <div className="mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-4 text-slate-900 dark:text-slate-100">
+      <div className="cc-prompt-stage mt-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-4 text-slate-900 dark:text-slate-100">
         <MathFormula
           tex={step.currentStateTex}
           block
@@ -395,7 +395,7 @@ export function BattleStage({
       </div>
 
       {/* Decision Prompt */}
-      <p className="mt-4 text-sm font-medium leading-7 text-slate-800 dark:text-slate-200">
+      <p className="cc-prose mt-4 text-sm font-medium leading-7 text-slate-800 dark:text-slate-200">
         <RichMathText segments={step.prompt} />
       </p>
 
@@ -437,23 +437,23 @@ export function BattleStage({
                     e.currentTarget.blur();
                     handleChooseOption(opt);
                   }}
-                  className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${
+                  className={`cc-option-btn flex w-full items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${
                     isDisabled ? 'cursor-default' : 'cursor-pointer'
                   } ${cardClass}`}
                 >
                   <span
-                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors ${badgeClass}`}
+                    className={`cc-option-badge mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors ${badgeClass}`}
                   >
                     {idx + 1}
                   </span>
 
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="text-sm leading-7 text-slate-800 dark:text-slate-100">
+                    <div className="cc-prose text-sm leading-7 text-slate-800 dark:text-slate-100">
                       <RichMathText segments={opt.label} />
                     </div>
                     {opt.formulaHintTex && (
-                      <div className="math-scroll-x rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200">
-                        <MathFormula tex={opt.formulaHintTex} />
+                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/80 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200">
+                        <MathFormula tex={opt.formulaHintTex} fit />
                       </div>
                     )}
                   </div>
@@ -473,7 +473,7 @@ export function BattleStage({
           </div>
 
           {!isCleared && (
-            <div className="mt-3 text-right text-[11px] text-slate-400 dark:text-slate-500">
+            <div className="desktop-only-hint mt-3 text-right text-[11px] text-slate-400 dark:text-slate-500">
               支持键盘数字键 1 ~ {options.length} 快捷选择
             </div>
           )}
@@ -599,7 +599,10 @@ export function BattleStage({
                         ) : (
                           <>
                             <Send className="h-3.5 w-3.5" />
-                            <span>提交思路 (Ctrl+Enter)</span>
+                            <span>
+                              提交思路
+                              <span className="desktop-only-hint"> (Ctrl+Enter)</span>
+                            </span>
                           </>
                         )}
                       </button>
@@ -837,7 +840,8 @@ export function BattleStage({
               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 cursor-pointer"
             >
               <span>
-                {isLastStep ? '查看通关总结 (Enter)' : '进入下一步 (Enter)'}
+                {isLastStep ? '查看通关总结' : '进入下一步'}
+                <span className="desktop-only-hint"> (Enter)</span>
               </span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>

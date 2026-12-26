@@ -40,6 +40,31 @@
         } catch (e) {
           // ignore storage errors
         }
+        try {
+          var ua = navigator.userAgent || '';
+          var uaMobile = Boolean(
+            navigator.userAgentData && navigator.userAgentData.mobile === true,
+          );
+          var w = window.innerWidth || document.documentElement.clientWidth || 1024;
+          var isTablet = /iPad|Tablet|PlayBook|Silk/i.test(ua);
+          var isMobileUa =
+            /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini|HarmonyOS|OpenHarmony|Mobile|MicroMessenger|MQQBrowser/i.test(
+              ua,
+            );
+          var isCoarse =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(pointer: coarse)').matches;
+          var device =
+            uaMobile ||
+            (!isTablet && isMobileUa && w < 900) ||
+            (isCoarse && w < 768) ||
+            w < 640
+              ? 'mobile'
+              : 'desktop';
+          document.documentElement.setAttribute('data-device', device);
+        } catch (e) {
+          document.documentElement.setAttribute('data-device', 'desktop');
+        }
       })();
     </script>
   </head>
