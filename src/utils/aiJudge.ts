@@ -11,6 +11,7 @@ import type {
   PracticeFillQuestion,
   PracticeQuestion,
   PracticeWrittenQuestion,
+  ThreeTierHint,
 } from '../types/practice';
 import type { TriggerProblem, TriggerStep } from '../types/trigger';
 
@@ -41,7 +42,9 @@ export function buildChatCompletionsUrl(baseUrl: string): string {
   return `${trimmed}/chat/completions`;
 }
 
-function segmentsToPromptText(segments: readonly RichTextSegment[] | undefined): string {
+export function segmentsToPromptText(
+  segments: readonly RichTextSegment[] | undefined,
+): string {
   if (!segments) return '';
   return segments
     .map((seg) => (typeof seg === 'string' ? seg : `$${seg.tex}$`))
@@ -297,7 +300,7 @@ async function callEndpointCompletion(
   }
 }
 
-async function callChatCompletion(
+export async function callChatCompletion(
   config: AiConfig,
   messages: readonly ChatMessage[],
   options: {
@@ -677,7 +680,7 @@ export async function askTrickFollowUp(
   return raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
 }
 
-function parseLooseJsonObject(rawText: string): Record<string, unknown> {
+export function parseLooseJsonObject(rawText: string): Record<string, unknown> {
   const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   const unfenced = withoutThink
     .replace(/^```(?:json)?\s*/i, '')
@@ -834,6 +837,8 @@ export interface WrittenAiGradeResult {
   stepReviews: WrittenStepReview[];
   feedback: string;
   suggestion?: string;
+  /** 3-tier progressive guidance when score < maxScore */
+  threeTierGuidance?: ThreeTierHint;
 }
 
 /**
@@ -861,7 +866,7 @@ export async function gradeWrittenAnswerWithAi(
     '- 若有照片输入，请先忠实转写你在照片中看到的手写过程到 recognizedText 字段（中英+LaTeX 用 $...$ 包裹），再逐采分点打分。',
     '- 总分 score 必须等于各步 earned 之和，且在 0 到 maxScore 之间；score === maxScore 时 verdict 为 "correct"，0 < score < maxScore 为 "partial"，score === 0 为 "wrong"。',
     '输出要求：只输出一个合法 JSON 对象（JSON 字符串内 LaTeX 反斜杠请双写如 \\\\frac{1}{2}）：',
-    '{"score":8,"verdict":"partial","recognizedText":"若上传了图片则填识别出的手写内容，纯文字作答则填空字符串","stepReviews":[{"title":"采分点标题","earned":3,"maxPoints":3,"comment":"1句点评"}],"feedback":"2~3 句总评（用第二人称「你」，公式用 $...$）","suggestion":"若未满分，给 1~2 句最关键的改进建议；满分可填空字符串"}',
+    '{"score":8,"verdict":"partial","recognizedText":"若上传了图片则填识别出的手写内容，纯文字作答则填空字符串","stepReviews":[{"title":"采分点标题","earned":3,"maxPoints":3,"comment":"1句点评"}],"feedback":"2~3 句总评（用第二人称「你」，公式用 $...$）","suggestion":"若未满分，给 1 句核心改进建议；满分可填空字符串","tier1Idea":"若未满分：一阶提示（只点破修正思路与关键切入点，不直接泄底）；满分可填空","tier2KeySteps":"若未满分：二阶提示（给出最关键的 1~2 步变形或计算）；满分可填空","tier3FullAndCause":"若未满分：三阶提示（完整展开补救推导并剖析本次扣分的根因与防错法则）；满分可填空"}',
   ].join('\n');
 
   const baseContext = [
@@ -948,6 +953,18 @@ export async function gradeWrittenAnswerWithAi(
       ? parsed.suggestion.trim()
       : undefined;
 
+  const t1 = typeof parsed.tier1Idea === 'string' ? parsed.tier1Idea.trim() : '';
+  const t2 = typeof parsed.tier2KeySteps === 'string' ? parsed.tier2KeySteps.trim() : '';
+  const t3 = typeof parsed.tier3FullAndCause === 'string' ? parsed.tier3FullAndCause.trim() : '';
+  const threeTierGuidance: ThreeTierHint | undefined =
+    verdict !== 'correct' && (t1 || t2 || t3)
+      ? {
+          tier1Idea: t1 || suggestion || '先对照扣分步骤，定位卡壳或漏条件的关键节点。',
+          tier2KeySteps: t2 || feedback,
+          tier3FullAndCause: t3 || feedback,
+        }
+      : undefined;
+
   return {
     score,
     maxScore: question.maxScore,
@@ -956,6 +973,7 @@ export async function gradeWrittenAnswerWithAi(
     stepReviews,
     feedback,
     suggestion,
+    threeTierGuidance,
   };
 }
 

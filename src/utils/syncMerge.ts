@@ -6,9 +6,16 @@ import {
   type TrickTopicTag,
 } from '../types/math';
 import {
+  getEffectiveMistakeStage,
   MISTAKE_REASON_OPTIONS,
+  PRACTICE_CHAPTERS,
+  type DistilledInsight,
+  type MistakeMasteryStage,
   type MistakeReasonTag,
+  type MistakeReviewIntervalHours,
+  type PracticeChapterId,
   type PracticeLastStatus,
+  type PracticeQuestion,
   type PracticeQuestionRecord,
 } from '../types/practice';
 import type {
@@ -32,10 +39,13 @@ const VALID_CATEGORIES = new Set<string>([
 ]);
 const VALID_TRICK_TOPICS = new Set<string>(TRICK_TOPICS);
 const VALID_REASON_TAGS = new Set<string>(MISTAKE_REASON_OPTIONS.map((r) => r.id));
+const VALID_CHAPTER_IDS = new Set<string>(PRACTICE_CHAPTERS.map((c) => c.id));
+const MAX_SAVED_AI_QUESTIONS = 60;
 
 export function createEmptySyncMeta(): SyncMeta {
   return {
     deletedCustomIds: {},
+    deletedAiQuestionIds: {},
   };
 }
 
@@ -146,6 +156,62 @@ function sanitizeMockSummary(raw: unknown): MockExamSummary | null {
   };
 }
 
+function sanitizeIntervalHours(raw: unknown): MistakeReviewIntervalHours {
+  if (raw === 12 || raw === 24 || raw === 72) return raw;
+  return 24;
+}
+
+function sanitizeDistilledInsights(raw: unknown): DistilledInsight[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DistilledInsight[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.id !== 'string' || typeof obj.text !== 'string' || !obj.text.trim()) {
+      continue;
+    }
+    out.push({
+      id: obj.id.slice(0, 64),
+      text: obj.text.trim().slice(0, 420),
+      createdAt: Math.max(
+        0,
+        Math.floor(clampNum(obj.createdAt, 0, Number.MAX_SAFE_INTEGER, Date.now())),
+      ),
+      ...(typeof obj.tierLabel === 'string' && obj.tierLabel.trim()
+        ? { tierLabel: obj.tierLabel.trim().slice(0, 32) }
+        : {}),
+    });
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
+function sanitizeSavedAiQuestion(raw: unknown): PracticeQuestion | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj.id !== 'string' ||
+    !obj.id.trim() ||
+    typeof obj.title !== 'string' ||
+    !obj.title.trim() ||
+    !VALID_CHAPTER_IDS.has(String(obj.chapter)) ||
+    !Array.isArray(obj.promptSegments) ||
+    !Array.isArray(obj.solutionSegments)
+  ) {
+    return null;
+  }
+  const type = obj.type;
+  if (type !== 'choice' && type !== 'fill' && type !== 'written') return null;
+  if (type === 'choice' && (!Array.isArray(obj.options) || obj.options.length !== 4)) return null;
+  if (type === 'fill' && typeof obj.answerTex !== 'string') return null;
+  if (type === 'written' && !Array.isArray(obj.rubric)) return null;
+  return {
+    ...(obj as unknown as PracticeQuestion),
+    chapter: obj.chapter as PracticeChapterId,
+    isAiGenerated: true,
+  };
+}
+
 function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -179,6 +245,29 @@ function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
         ),
       )
     : [];
+  const inMistakeBook = Boolean(obj.inMistakeBook);
+  const rawStage = obj.mistakeStage;
+  const mistakeStage: MistakeMasteryStage =
+    rawStage === 'pending' || rawStage === 'first_pass' || rawStage === 'mastered'
+      ? rawStage
+      : obj.mistakeResolved
+        ? 'mastered'
+        : 'pending';
+  const mistakeResolved = mistakeStage === 'mastered';
+  const firstPassedAt =
+    typeof obj.firstPassedAt === 'number' && Number.isFinite(obj.firstPassedAt) && obj.firstPassedAt > 0
+      ? Math.floor(obj.firstPassedAt)
+      : undefined;
+  const reviewDueAt =
+    typeof obj.reviewDueAt === 'number' && Number.isFinite(obj.reviewDueAt) && obj.reviewDueAt > 0
+      ? Math.floor(obj.reviewDueAt)
+      : undefined;
+  const masteredAt =
+    typeof obj.masteredAt === 'number' && Number.isFinite(obj.masteredAt) && obj.masteredAt > 0
+      ? Math.floor(obj.masteredAt)
+      : undefined;
+  const distilledInsights = sanitizeDistilledInsights(obj.distilledInsights);
+
   return {
     attempts,
     correctCount,
@@ -191,12 +280,17 @@ function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
     ...(typeof obj.lastFeedback === 'string' && obj.lastFeedback.trim()
       ? { lastFeedback: obj.lastFeedback.slice(0, 800) }
       : {}),
-    inMistakeBook: Boolean(obj.inMistakeBook),
-    mistakeResolved: Boolean(obj.mistakeResolved),
+    inMistakeBook,
+    mistakeResolved,
+    mistakeStage,
+    ...(firstPassedAt ? { firstPassedAt } : {}),
+    ...(reviewDueAt ? { reviewDueAt } : {}),
+    ...(masteredAt ? { masteredAt } : {}),
     mistakeCount: Math.max(0, Math.floor(clampNum(obj.mistakeCount, 0, 100_000, 0))),
     ...(obj.manualBookmarked ? { manualBookmarked: true } : {}),
     reasonTags,
     note: typeof obj.note === 'string' ? obj.note.slice(0, 500) : '',
+    ...(distilledInsights.length > 0 ? { distilledInsights } : {}),
     updatedAt: Math.max(0, Math.floor(clampNum(obj.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0))),
   };
 }
@@ -298,6 +392,13 @@ export function sanitizeStorageSnapshot(
     const clean = sanitizePracticeRecord(entry);
     if (clean) practiceRecords[id] = clean;
   }
+  const savedAiQuestions = (
+    Array.isArray(rawPractice.savedAiQuestions) ? rawPractice.savedAiQuestions : []
+  )
+    .map(sanitizeSavedAiQuestion)
+    .filter((q): q is PracticeQuestion => q !== null)
+    .slice(0, MAX_SAVED_AI_QUESTIONS);
+  const reviewIntervalHours = sanitizeIntervalHours(rawPractice.reviewIntervalHours);
 
   return {
     schemaVersion: 1,
@@ -319,6 +420,8 @@ export function sanitizeStorageSnapshot(
     },
     practice: {
       records: practiceRecords,
+      savedAiQuestions,
+      reviewIntervalHours,
     },
   };
 }
@@ -405,10 +508,25 @@ export function sanitizeSyncMeta(raw: unknown, now = Date.now()): SyncMeta {
     }
   }
 
+  const deletedAiQuestionIds: Record<string, number> = {};
+  if (obj.deletedAiQuestionIds && typeof obj.deletedAiQuestionIds === 'object') {
+    for (const [id, ts] of Object.entries(obj.deletedAiQuestionIds as Record<string, unknown>)) {
+      if (
+        typeof ts === 'number' &&
+        Number.isFinite(ts) &&
+        ts > 0 &&
+        now - ts < TOMBSTONE_MAX_AGE_MS
+      ) {
+        deletedAiQuestionIds[id] = Math.floor(ts);
+      }
+    }
+  }
+
   return {
     ...(drillResetAt ? { drillResetAt } : {}),
     ...(trickResetAt ? { trickResetAt } : {}),
     deletedCustomIds,
+    deletedAiQuestionIds,
   };
 }
 
@@ -471,10 +589,26 @@ export function mergeSyncMeta(local: SyncMeta, remote: SyncMeta, now = Date.now(
     }
   }
 
+  const deletedAiQuestionIds: Record<string, number> = {};
+  const allDeletedAiIds = new Set([
+    ...Object.keys(local.deletedAiQuestionIds ?? {}),
+    ...Object.keys(remote.deletedAiQuestionIds ?? {}),
+  ]);
+  for (const id of allDeletedAiIds) {
+    const ts = Math.max(
+      local.deletedAiQuestionIds?.[id] ?? 0,
+      remote.deletedAiQuestionIds?.[id] ?? 0,
+    );
+    if (ts > 0 && now - ts < TOMBSTONE_MAX_AGE_MS) {
+      deletedAiQuestionIds[id] = ts;
+    }
+  }
+
   return {
     ...(drillResetAt ? { drillResetAt } : {}),
     ...(trickResetAt ? { trickResetAt } : {}),
     deletedCustomIds,
+    deletedAiQuestionIds,
   };
 }
 
@@ -619,7 +753,8 @@ export function mergeCalcCraftStorage(
     .sort((a, b) => b.completedAt - a.completedAt)
     .slice(0, MAX_MOCK_HISTORY);
 
-  // Practice Arena records & mistake notebook deterministic merge
+  // Practice Arena records, distilled insights, 3-stage mastery & saved AI questions merge
+  const deletedAiIds = mergedMeta.deletedAiQuestionIds ?? {};
   const localPracticeRecords = local.practice?.records ?? {};
   const remotePracticeRecords = remote.practice?.records ?? {};
   const practiceIds = new Set([
@@ -630,6 +765,11 @@ export function mergeCalcCraftStorage(
   for (const id of practiceIds) {
     const a = localPracticeRecords[id];
     const b = remotePracticeRecords[id];
+    const deletedAt = deletedAiIds[id];
+    const maxUpdated = Math.max(a?.updatedAt ?? 0, b?.updatedAt ?? 0);
+    if (deletedAt && deletedAt >= maxUpdated) {
+      continue;
+    }
     if (a && b) {
       const newer = a.updatedAt >= b.updatedAt ? a : b;
       const older = a.updatedAt >= b.updatedAt ? b : a;
@@ -643,6 +783,17 @@ export function mergeCalcCraftStorage(
         a.bestScore !== undefined || b.bestScore !== undefined
           ? Math.max(a.bestScore ?? 0, b.bestScore ?? 0)
           : undefined;
+
+      // Union distilled insights deduplicated by text
+      const insightByText = new Map<string, DistilledInsight>();
+      for (const ins of [...(older.distilledInsights ?? []), ...(newer.distilledInsights ?? [])]) {
+        insightByText.set(ins.text, { ...ins });
+      }
+      const mergedInsights = [...insightByText.values()]
+        .sort((x, y) => y.createdAt - x.createdAt)
+        .slice(0, 15);
+      const stage = getEffectiveMistakeStage(newer);
+
       practiceRecords[id] = {
         attempts,
         correctCount,
@@ -656,19 +807,50 @@ export function mergeCalcCraftStorage(
           ? { lastFeedback: newer.lastFeedback ?? older.lastFeedback }
           : {}),
         inMistakeBook: newer.inMistakeBook,
-        mistakeResolved: newer.mistakeResolved,
+        mistakeResolved: stage === 'mastered',
+        mistakeStage: stage,
+        ...(newer.firstPassedAt ? { firstPassedAt: newer.firstPassedAt } : {}),
+        ...(newer.reviewDueAt ? { reviewDueAt: newer.reviewDueAt } : {}),
+        ...(newer.masteredAt ? { masteredAt: newer.masteredAt } : {}),
         mistakeCount: Math.max(a.mistakeCount, b.mistakeCount),
         ...(newer.manualBookmarked ? { manualBookmarked: true } : {}),
         reasonTags: newer.reasonTags.length > 0 ? [...newer.reasonTags] : [...older.reasonTags],
         note: newer.note || older.note,
+        ...(mergedInsights.length > 0 ? { distilledInsights: mergedInsights } : {}),
         updatedAt: Math.max(a.updatedAt, b.updatedAt),
       };
     } else if (a) {
-      practiceRecords[id] = { ...a, reasonTags: [...a.reasonTags] };
+      practiceRecords[id] = {
+        ...a,
+        reasonTags: [...a.reasonTags],
+        ...(a.distilledInsights ? { distilledInsights: a.distilledInsights.map((x) => ({ ...x })) } : {}),
+      };
     } else if (b) {
-      practiceRecords[id] = { ...b, reasonTags: [...b.reasonTags] };
+      practiceRecords[id] = {
+        ...b,
+        reasonTags: [...b.reasonTags],
+        ...(b.distilledInsights ? { distilledInsights: b.distilledInsights.map((x) => ({ ...x })) } : {}),
+      };
     }
   }
+
+  const aiById = new Map<string, PracticeQuestion>();
+  for (const q of [
+    ...(remote.practice?.savedAiQuestions ?? []),
+    ...(local.practice?.savedAiQuestions ?? []),
+  ]) {
+    const deletedAt = deletedAiIds[q.id];
+    if (deletedAt && deletedAt >= (q.createdAt ?? 0)) {
+      continue;
+    }
+    const existing = aiById.get(q.id);
+    if (!existing || (q.createdAt ?? 0) >= (existing.createdAt ?? 0)) {
+      aiById.set(q.id, q);
+    }
+  }
+  const savedAiQuestions = [...aiById.values()]
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    .slice(0, MAX_SAVED_AI_QUESTIONS);
 
   return {
     schemaVersion: 1,
@@ -691,6 +873,8 @@ export function mergeCalcCraftStorage(
     },
     practice: {
       records: practiceRecords,
+      savedAiQuestions,
+      reviewIntervalHours: local.practice?.reviewIntervalHours ?? remote.practice?.reviewIntervalHours ?? 24,
     },
   };
 }

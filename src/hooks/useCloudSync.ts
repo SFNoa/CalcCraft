@@ -647,6 +647,20 @@ export function useCloudSync({
     [updateConfigMeta],
   );
 
+  const markAiQuestionDeleted = useCallback(
+    (questionId: string) => {
+      const now = Date.now();
+      updateConfigMeta((prev) => ({
+        ...prev,
+        deletedAiQuestionIds: {
+          ...(prev.deletedAiQuestionIds ?? {}),
+          [questionId]: now,
+        },
+      }));
+    },
+    [updateConfigMeta],
+  );
+
   const markDrillReset = useCallback(() => {
     const now = Date.now();
     updateConfigMeta((prev) => ({
@@ -725,6 +739,7 @@ export function useCloudSync({
     deleteCloudAndUnbind,
     syncNow,
     markCustomCardDeleted,
+    markAiQuestionDeleted,
     markDrillReset,
     markTrickReset,
     exportBackupJson,

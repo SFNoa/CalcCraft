@@ -17,6 +17,7 @@ import { useAppStorage } from './hooks/useAppStorage';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useCustomFormulas } from './hooks/useCustomFormulas';
 import { useDeviceProfile } from './hooks/useDeviceProfile';
+import { getEffectiveMistakeStage } from './types/practice';
 import type {
   AppTab,
   AppWorkspace,
@@ -46,6 +47,11 @@ export default function App() {
     recordPracticeAttempt,
     togglePracticeMistakeBookmark,
     updatePracticeMistakeMeta,
+    saveAiPracticeQuestion,
+    deleteAiPracticeQuestion,
+    addPracticeDistilledInsights,
+    removePracticeDistilledInsight,
+    setPracticeReviewInterval,
     resetDrillProgress,
     replaceStorage,
   } = useAppStorage();
@@ -79,6 +85,14 @@ export default function App() {
       cloudSync.markCustomCardDeleted(id);
     },
     [deleteCustomCard, cloudSync],
+  );
+
+  const handleDeleteAiQuestion = useCallback(
+    (id: string) => {
+      deleteAiPracticeQuestion(id);
+      cloudSync.markAiQuestionDeleted(id);
+    },
+    [deleteAiPracticeQuestion, cloudSync],
   );
 
   const handleResetDrillProgress = useCallback(() => {
@@ -152,18 +166,21 @@ export default function App() {
     [storage.exam.records],
   );
 
+  const allPracticeCount =
+    PRACTICE_QUESTIONS.length + storage.practice.savedAiQuestions.length;
+
   const practiceCorrectCount = useMemo(
     () =>
-      PRACTICE_QUESTIONS.filter(
+      [...PRACTICE_QUESTIONS, ...storage.practice.savedAiQuestions].filter(
         (q) => storage.practice.records[q.id]?.lastStatus === 'correct',
       ).length,
-    [storage.practice.records],
+    [storage.practice.records, storage.practice.savedAiQuestions],
   );
 
   const practiceActiveMistakeCount = useMemo(
     () =>
       Object.values(storage.practice.records).filter(
-        (r) => r.inMistakeBook && !r.mistakeResolved,
+        (r) => r.inMistakeBook && getEffectiveMistakeStage(r) !== 'mastered',
       ).length,
     [storage.practice.records],
   );
@@ -198,7 +215,7 @@ export default function App() {
       trickMasteredCount={trickMasteredCount}
       totalTricks={allTricks.length}
       practiceCorrectCount={practiceCorrectCount}
-      totalPracticeQuestions={PRACTICE_QUESTIONS.length}
+      totalPracticeQuestions={allPracticeCount}
       practiceActiveMistakeCount={practiceActiveMistakeCount}
       examCompletedCount={examCompletedCount}
       totalExamProblems={FINAL_EXAM_PROBLEMS.length}
@@ -261,18 +278,21 @@ export default function App() {
         </>
       ) : workspace === 'practice' ? (
         <PracticeView
+          storage={storage}
           activeSubTab={practiceSubTab}
           onChangeSubTab={setPracticeSubTab}
-          practiceRecords={storage.practice.records}
-          drillItems={storage.drill.items}
-          trickItems={storage.trigger.trickItems}
           aiConfig={aiConfig}
           isAiConfigured={isAiConfigured}
           onUpdateAiConfig={updateAiConfig}
           onClearAiConfig={clearAiConfig}
           onRecordAttempt={recordPracticeAttempt}
           onToggleBookmark={togglePracticeMistakeBookmark}
+          onSaveAiQuestion={saveAiPracticeQuestion}
+          onDeleteAiQuestion={handleDeleteAiQuestion}
           onUpdateMistakeMeta={updatePracticeMistakeMeta}
+          onAddDistilledInsights={addPracticeDistilledInsights}
+          onRemoveDistilledInsight={removePracticeDistilledInsight}
+          onChangeReviewInterval={setPracticeReviewInterval}
           onJumpToLabFormula={handleJumpToLabFormula}
           onJumpToLabTrick={handleJumpToLabTrick}
         />

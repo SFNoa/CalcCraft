@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookmarkCheck,
@@ -6,41 +6,48 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Clock,
+  Flame,
   FlaskConical,
   Play,
   Shuffle,
   Sparkles,
   Target,
+  Trash2,
+  Wand2,
   XCircle,
 } from 'lucide-react';
 import {
   getWeakLabRecommendations,
-  PRACTICE_QUESTION_BY_ID,
   PRACTICE_QUESTIONS,
 } from '../../data/practice';
 import type { AiConfig } from '../../types/ai';
 import {
+  getEffectiveMistakeStage,
   getPracticeChapterMeta,
+  isMistakeReviewDue,
   PRACTICE_CHAPTERS,
+  type MistakeMasteryStage,
   type MistakeReasonTag,
+  type MistakeReviewIntervalHours,
   type PracticeChapterId,
   type PracticeDifficulty,
   type PracticeQuestion,
   type PracticeQuestionRecord,
   type PracticeQuestionType,
 } from '../../types/practice';
-import type { FormulaProgress, PracticeSubTab } from '../../types/storage';
+import type { CalcCraftStorage, PracticeSubTab } from '../../types/storage';
+import { generateMistakeVariantQuestion } from '../../utils/aiPractice';
 import { RichMathText } from '../common/RichMathText';
 import { AiSettingsModal } from '../trigger/AiSettingsModal';
+import { AiGeneratorModal } from './AiGeneratorModal';
 import { MistakeNotebook } from './MistakeNotebook';
 import { PracticeQuestionCard } from './PracticeQuestionCard';
 
 interface PracticeViewProps {
+  storage: CalcCraftStorage;
   activeSubTab: PracticeSubTab;
   onChangeSubTab: (tab: PracticeSubTab) => void;
-  practiceRecords: Record<string, PracticeQuestionRecord>;
-  drillItems: Record<string, FormulaProgress>;
-  trickItems: Record<string, FormulaProgress>;
   aiConfig: AiConfig;
   isAiConfigured: boolean;
   onUpdateAiConfig: (next: AiConfig) => void;
@@ -53,9 +60,12 @@ interface PracticeViewProps {
       maxScore?: number;
       answerText?: string;
       feedback?: string;
+      aiQuestion?: PracticeQuestion;
     },
   ) => void;
-  onToggleBookmark: (questionId: string) => void;
+  onToggleBookmark: (questionId: string, aiQuestion?: PracticeQuestion) => void;
+  onSaveAiQuestion: (question: PracticeQuestion) => void;
+  onDeleteAiQuestion: (questionId: string) => void;
   onUpdateMistakeMeta: (
     questionId: string,
     patch: {
@@ -63,8 +73,16 @@ interface PracticeViewProps {
       note?: string;
       inMistakeBook?: boolean;
       mistakeResolved?: boolean;
+      mistakeStage?: MistakeMasteryStage;
     },
   ) => void;
+  onAddDistilledInsights: (
+    questionId: string,
+    items: readonly { text: string; tierLabel?: string }[],
+    aiQuestion?: PracticeQuestion,
+  ) => void;
+  onRemoveDistilledInsight: (questionId: string, insightId: string) => void;
+  onChangeReviewInterval: (hours: MistakeReviewIntervalHours) => void;
   onJumpToLabFormula: () => void;
   onJumpToLabTrick: () => void;
 }
@@ -89,53 +107,96 @@ interface ActiveSession {
 }
 
 export function PracticeView({
+  storage,
   activeSubTab,
   onChangeSubTab,
-  practiceRecords,
-  drillItems,
-  trickItems,
   aiConfig,
   isAiConfigured,
   onUpdateAiConfig,
   onClearAiConfig,
   onRecordAttempt,
   onToggleBookmark,
+  onSaveAiQuestion,
+  onDeleteAiQuestion,
   onUpdateMistakeMeta,
+  onAddDistilledInsights,
+  onRemoveDistilledInsight,
+  onChangeReviewInterval,
   onJumpToLabFormula,
   onJumpToLabTrick,
 }: PracticeViewProps) {
+  const practiceRecords = storage.practice.records;
+  const savedAiQuestions = storage.practice.savedAiQuestions;
+  const reviewIntervalHours = storage.practice.reviewIntervalHours;
+
   const [chapterFilter, setChapterFilter] = useState<PracticeChapterId | 'all'>('all');
   const [sectionFilter, setSectionFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<PracticeQuestionType | 'all'>('all');
   const [diffFilter, setDiffFilter] = useState<PracticeDifficulty | 'all'>('all');
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [onlyWeakLinked, setOnlyWeakLinked] = useState(false);
+  const [onlySavedAi, setOnlySavedAi] = useState(false);
+
+  // Ephemeral AI-generated / variant questions (kept in memory until wrong or manually saved)
+  const [ephemeralAiMap, setEphemeralAiMap] = useState<Record<string, PracticeQuestion>>({});
   const [session, setSession] = useState<ActiveSession | null>(null);
+
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [generatingVariantForId, setGeneratingVariantForId] = useState<string | null>(null);
+  const [variantError, setVariantError] = useState<string | null>(null);
+  const variantAbortRef = useRef<AbortController | null>(null);
+
+  const allBankQuestions = useMemo(
+    () => [...savedAiQuestions, ...PRACTICE_QUESTIONS],
+    [savedAiQuestions],
+  );
+
+  const savedAiIdSet = useMemo(
+    () => new Set(savedAiQuestions.map((q) => q.id)),
+    [savedAiQuestions],
+  );
+
+  const questionById = useMemo(() => {
+    const map = new Map<string, PracticeQuestion>();
+    for (const q of PRACTICE_QUESTIONS) map.set(q.id, q);
+    for (const q of savedAiQuestions) map.set(q.id, q);
+    for (const q of Object.values(ephemeralAiMap)) map.set(q.id, q);
+    return map;
+  }, [savedAiQuestions, ephemeralAiMap]);
 
   const weakRec = useMemo(
-    () => getWeakLabRecommendations(drillItems, trickItems),
-    [drillItems, trickItems],
+    () => getWeakLabRecommendations(storage.drill.items, storage.trigger.trickItems),
+    [storage.drill.items, storage.trigger.trickItems],
   );
   const weakQuestionIdSet = useMemo(() => new Set(weakRec.questionIds), [weakRec.questionIds]);
 
+  const now = Date.now();
   const activeMistakeCount = useMemo(
     () =>
-      Object.values(practiceRecords).filter((r) => r.inMistakeBook && !r.mistakeResolved).length,
+      Object.values(practiceRecords).filter(
+        (r) => r.inMistakeBook && getEffectiveMistakeStage(r) !== 'mastered',
+      ).length,
     [practiceRecords],
+  );
+  const dueReviewCount = useMemo(
+    () =>
+      Object.values(practiceRecords).filter((r) => isMistakeReviewDue(r, now)).length,
+    [practiceRecords, now],
   );
 
   const completedCorrectCount = useMemo(
     () =>
-      PRACTICE_QUESTIONS.filter((q) => practiceRecords[q.id]?.lastStatus === 'correct').length,
-    [practiceRecords],
+      allBankQuestions.filter((q) => practiceRecords[q.id]?.lastStatus === 'correct').length,
+    [allBankQuestions, practiceRecords],
   );
 
   const activeChapterMeta =
     chapterFilter === 'all' ? null : getPracticeChapterMeta(chapterFilter);
 
   const filteredQuestions = useMemo(() => {
-    return PRACTICE_QUESTIONS.filter((q) => {
+    return allBankQuestions.filter((q) => {
+      if (onlySavedAi && !q.isAiGenerated) return false;
       if (chapterFilter !== 'all' && q.chapter !== chapterFilter) return false;
       if (sectionFilter !== 'all' && q.section !== sectionFilter) return false;
       if (typeFilter !== 'all' && q.type !== typeFilter) return false;
@@ -145,6 +206,8 @@ export function PracticeView({
       return true;
     });
   }, [
+    allBankQuestions,
+    onlySavedAi,
     chapterFilter,
     sectionFilter,
     typeFilter,
@@ -162,6 +225,7 @@ export function PracticeView({
     returnTab: PracticeSubTab = activeSubTab,
   ) => {
     if (ids.length === 0) return;
+    setVariantError(null);
     setSession({
       label,
       queueIds: ids,
@@ -179,17 +243,88 @@ export function PracticeView({
     startSession(ids, '随机乱序刷题', 0, 'bank');
   };
 
+  const handleAiQuestionsGenerated = (questions: PracticeQuestion[], sessionLabel: string) => {
+    setEphemeralAiMap((prev) => {
+      const next = { ...prev };
+      for (const q of questions) {
+        next[q.id] = q;
+      }
+      return next;
+    });
+    startSession(
+      questions.map((q) => q.id),
+      sessionLabel,
+      0,
+      activeSubTab,
+    );
+  };
+
+  const handleGenerateVariant = async (
+    sourceQuestion: PracticeQuestion,
+    sourceRecord?: PracticeQuestionRecord,
+  ) => {
+    if (generatingVariantForId !== null) return;
+    if (!isAiConfigured) {
+      setAiModalOpen(true);
+      return;
+    }
+
+    variantAbortRef.current?.abort();
+    const controller = new AbortController();
+    variantAbortRef.current = controller;
+    setGeneratingVariantForId(sourceQuestion.id);
+    setVariantError(null);
+
+    try {
+      const variant = await generateMistakeVariantQuestion(
+        aiConfig,
+        sourceQuestion,
+        sourceRecord,
+        controller.signal,
+      );
+      setEphemeralAiMap((prev) => ({ ...prev, [variant.id]: variant }));
+      startSession(
+        [variant.id],
+        `同类变式验真 · ${sourceQuestion.title}`,
+        0,
+        session?.returnTab ?? activeSubTab,
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setVariantError(err instanceof Error ? err.message : '生成同类变式题失败，请重试。');
+    } finally {
+      setGeneratingVariantForId(null);
+      variantAbortRef.current = null;
+    }
+  };
+
   const currentQuestion: PracticeQuestion | null = session
-    ? PRACTICE_QUESTION_BY_ID.get(session.queueIds[session.index]) ?? null
+    ? questionById.get(session.queueIds[session.index]) ?? null
     : null;
 
   return (
     <div className="space-y-5">
+      {variantError && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+          <div className="flex items-center gap-2">
+            <XCircle className="h-4 w-4 shrink-0" />
+            <span>{variantError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setVariantError(null)}
+            className="text-xs font-semibold hover:underline cursor-pointer"
+          >
+            关闭
+          </button>
+        </div>
+      )}
+
       {/* Focused Question Practice Session View */}
       {session && currentQuestion ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-            <div className="flex items-center gap-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -197,17 +332,17 @@ export function PracticeView({
                   setSession(null);
                   onChangeSubTab(backTab);
                 }}
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 dark:text-slate-200 dark:hover:text-emerald-300 cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 dark:text-slate-200 dark:hover:text-emerald-300 cursor-pointer"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span>返回列表</span>
               </button>
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
                 {session.label}
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <span className="rounded-lg bg-emerald-500/12 px-2.5 py-1 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
                 {session.index + 1} / {session.queueIds.length}
               </span>
@@ -246,12 +381,19 @@ export function PracticeView({
             key={currentQuestion.id}
             question={currentQuestion}
             record={practiceRecords[currentQuestion.id]}
+            isSavedAiQuestion={savedAiIdSet.has(currentQuestion.id)}
+            reviewIntervalHours={reviewIntervalHours}
             aiConfig={aiConfig}
             isAiConfigured={isAiConfigured}
+            variantBusy={generatingVariantForId === currentQuestion.id}
             onOpenAiSettings={() => setAiModalOpen(true)}
             onRecordAttempt={onRecordAttempt}
             onToggleBookmark={onToggleBookmark}
+            onSaveAiQuestion={onSaveAiQuestion}
             onUpdateMistakeMeta={onUpdateMistakeMeta}
+            onAddDistilledInsights={onAddDistilledInsights}
+            onRemoveDistilledInsight={onRemoveDistilledInsight}
+            onGenerateVariant={(q, rec) => void handleGenerateVariant(q, rec)}
             onJumpToLabFormula={onJumpToLabFormula}
             onJumpToLabTrick={onJumpToLabTrick}
             onNextQuestion={
@@ -266,7 +408,7 @@ export function PracticeView({
         </div>
       ) : (
         <>
-          {/* Top Sub-Tab Bar (visible on desktop & mobile top for quick switching) */}
+          {/* Top Sub-Tab Bar + AI Autonomous Question Generator CTA */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex rounded-xl bg-[var(--bg-surface)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]">
               <button
@@ -279,7 +421,7 @@ export function PracticeView({
                 }`}
               >
                 <BookOpenCheck className="h-3.5 w-3.5" />
-                <span>专题刷题 ({PRACTICE_QUESTIONS.length})</span>
+                <span>专题刷题 ({allBankQuestions.length})</span>
               </button>
               <button
                 type="button"
@@ -297,57 +439,69 @@ export function PracticeView({
                     className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
                       activeSubTab === 'mistakes'
                         ? 'bg-white/25 text-white'
-                        : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                        : dueReviewCount > 0
+                          ? 'bg-orange-500/20 text-orange-700 dark:text-orange-300'
+                          : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                     }`}
                   >
-                    {activeMistakeCount}
+                    {dueReviewCount > 0 ? `${dueReviewCount}到期` : activeMistakeCount}
                   </span>
                 )}
               </button>
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setGeneratorOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:opacity-95 cursor-pointer"
+              >
+                <Wand2 className="h-3.5 w-3.5" />
+                <span>AI 自主命题</span>
+              </button>
+              <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline">
                 已攻克{' '}
                 <strong className="font-mono text-emerald-600 dark:text-emerald-400">
-                  {completedCorrectCount}/{PRACTICE_QUESTIONS.length}
+                  {completedCorrectCount}/{allBankQuestions.length}
                 </strong>
               </span>
-              <span className="text-slate-300 dark:text-slate-600">|</span>
               <button
                 type="button"
                 onClick={() => setAiModalOpen(true)}
-                className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
               >
-                AI / 识图配置
+                AI / 识图设置
               </button>
             </div>
           </div>
 
           {activeSubTab === 'mistakes' ? (
             <MistakeNotebook
-              questions={PRACTICE_QUESTIONS}
+              questions={allBankQuestions}
               records={practiceRecords}
-              onStartMistakeDrill={(ids) =>
-                startSession(ids, '错题本专练', 0, 'mistakes')
-              }
-              onOpenQuestion={(id) => startSession([id], '错题重做', 0, 'mistakes')}
+              reviewIntervalHours={reviewIntervalHours}
+              generatingVariantForId={generatingVariantForId}
+              onChangeReviewInterval={onChangeReviewInterval}
+              onStartMistakeDrill={(ids, label) => startSession(ids, label, 0, 'mistakes')}
+              onOpenQuestion={(id) => startSession([id], '错题重做 / 复测', 0, 'mistakes')}
+              onGenerateVariant={(q, rec) => void handleGenerateVariant(q, rec)}
+              onDeleteAiQuestion={onDeleteAiQuestion}
               onUpdateMistakeMeta={onUpdateMistakeMeta}
               onJumpToLabFormula={onJumpToLabFormula}
               onJumpToLabTrick={onJumpToLabTrick}
             />
           ) : (
             <div className="space-y-4">
-              {/* Intuition Lab Linkage Banner */}
+              {/* Intuition Lab Linkage + AI Targeted Generation Hero Banner */}
               <div className="cc-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/25 bg-gradient-to-r from-indigo-500/[0.08] via-emerald-500/[0.05] to-transparent p-4">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300">
                     <FlaskConical className="h-4 w-4" />
-                    <span>直觉实验室 · 薄弱公式与技巧定向巩固</span>
+                    <span>薄弱定向巩固 · AI 靶向自主命题</span>
                   </div>
                   {weakRec.questionIds.length > 0 ? (
                     <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                      检测到你在实验室有{' '}
+                      实验室检测到{' '}
                       <strong className="font-mono text-indigo-700 dark:text-indigo-300">
                         {weakRec.weakFormulaIds.length}
                       </strong>{' '}
@@ -355,21 +509,21 @@ export function PracticeView({
                       <strong className="font-mono text-amber-700 dark:text-amber-300">
                         {weakRec.weakTrickIds.length}
                       </strong>{' '}
-                      条待强化技巧，已为你匹配{' '}
+                      条待强化技巧，已匹配{' '}
                       <strong className="font-mono text-emerald-700 dark:text-emerald-300">
                         {weakRec.questionIds.length}
                       </strong>{' '}
-                      道关联实战习题！
+                      道关联题；也可点右侧让 AI 读取全站错题定制新题！
                     </p>
                   ) : (
                     <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                      你在「直觉实验室」记下的公式与秒杀技巧会与本题库自动关联；刷过公式道场或技巧库后，这里会自动为你定制薄弱定向推题。
+                      支持按教材全 4 章刷内置 64 题，或随时召唤「AI 自主命题」按指定专题 / 错题本上下文实时出新题（三段式渐进提示 + 蒸馏金句回错题本）。
                     </p>
                   )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  {weakRec.questionIds.length > 0 ? (
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {weakRec.questionIds.length > 0 && (
                     <>
                       <button
                         type="button"
@@ -384,7 +538,7 @@ export function PracticeView({
                         className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 cursor-pointer"
                       >
                         <Target className="h-3.5 w-3.5" />
-                        <span>定向刷这 {weakRec.questionIds.length} 题</span>
+                        <span>定向刷 {weakRec.questionIds.length} 题</span>
                       </button>
                       <button
                         type="button"
@@ -398,40 +552,39 @@ export function PracticeView({
                         {onlyWeakLinked ? '显示全部' : '仅看关联题'}
                       </button>
                     </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={onJumpToLabFormula}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300 cursor-pointer"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      <span>先去背公式</span>
-                    </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setGeneratorOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300 cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>错题靶向出新题</span>
+                  </button>
                 </div>
               </div>
 
               {/* Chapter + Section + Type Filter Card */}
               <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-                {/* Chapter Pills */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setChapterFilter('all');
                       setSectionFilter('all');
+                      setOnlySavedAi(false);
                     }}
                     className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                      chapterFilter === 'all'
+                      chapterFilter === 'all' && !onlySavedAi
                         ? 'bg-emerald-600 text-white shadow-2xs'
                         : 'bg-[var(--bg-canvas)] text-slate-600 hover:text-slate-900 dark:text-slate-300'
                     }`}
                   >
-                    全教材 4 章 ({PRACTICE_QUESTIONS.length})
+                    全教材 4 章 ({allBankQuestions.length})
                   </button>
                   {PRACTICE_CHAPTERS.map((ch) => {
-                    const count = PRACTICE_QUESTIONS.filter((q) => q.chapter === ch.id).length;
-                    const active = chapterFilter === ch.id;
+                    const count = allBankQuestions.filter((q) => q.chapter === ch.id).length;
+                    const active = chapterFilter === ch.id && !onlySavedAi;
                     return (
                       <button
                         key={ch.id}
@@ -439,6 +592,7 @@ export function PracticeView({
                         onClick={() => {
                           setChapterFilter(ch.id);
                           setSectionFilter('all');
+                          setOnlySavedAi(false);
                         }}
                         className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                           active
@@ -450,10 +604,27 @@ export function PracticeView({
                       </button>
                     );
                   })}
+                  {savedAiQuestions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOnlySavedAi((v) => !v);
+                        setChapterFilter('all');
+                        setSectionFilter('all');
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                        onlySavedAi
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/18 dark:text-indigo-300'
+                      }`}
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>AI 收藏/错题 ({savedAiQuestions.length})</span>
+                    </button>
+                  )}
                 </div>
 
-                {/* Section Sub-Chips when a specific chapter is selected */}
-                {activeChapterMeta && (
+                {activeChapterMeta && !onlySavedAi && (
                   <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2.5">
                     <span className="text-[11px] font-semibold text-slate-400">小节：</span>
                     <button
@@ -468,7 +639,7 @@ export function PracticeView({
                       本章全部
                     </button>
                     {activeChapterMeta.sections.map((sec) => {
-                      const secCount = PRACTICE_QUESTIONS.filter(
+                      const secCount = allBankQuestions.filter(
                         (q) => q.chapter === activeChapterMeta.id && q.section === sec.id,
                       ).length;
                       return (
@@ -489,7 +660,6 @@ export function PracticeView({
                   </div>
                 )}
 
-                {/* Question Type, Difficulty & Quick Launch */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {(['all', 'choice', 'fill', 'written'] as const).map((t) => (
@@ -539,9 +709,11 @@ export function PracticeView({
                       onClick={() =>
                         startSession(
                           filteredQuestions.map((q) => q.id),
-                          activeChapterMeta
-                            ? `${activeChapterMeta.shortTitle}顺序刷题`
-                            : '当前筛选顺序刷题',
+                          onlySavedAi
+                            ? 'AI 收藏题专练'
+                            : activeChapterMeta
+                              ? `${activeChapterMeta.shortTitle}顺序刷题`
+                              : '当前筛选顺序刷题',
                           0,
                           'bank',
                         )
@@ -579,6 +751,7 @@ export function PracticeView({
                       setDiffFilter('all');
                       setOnlyUnmastered(false);
                       setOnlyWeakLinked(false);
+                      setOnlySavedAi(false);
                     }}
                     className="mt-3 rounded-xl bg-emerald-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 cursor-pointer"
                   >
@@ -589,20 +762,38 @@ export function PracticeView({
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {filteredQuestions.map((q, idx) => {
                     const rec = practiceRecords[q.id];
+                    const stage = getEffectiveMistakeStage(rec);
+                    const due = isMistakeReviewDue(rec, now);
                     const isWeakMatch = weakQuestionIdSet.has(q.id);
                     const chMeta = getPracticeChapterMeta(q.chapter);
                     return (
-                      <button
+                      <div
                         key={q.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         onClick={() =>
                           startSession(
                             filteredQuestions.map((item) => item.id),
-                            activeChapterMeta ? activeChapterMeta.shortTitle : '专题刷题',
+                            onlySavedAi
+                              ? 'AI 收藏题'
+                              : activeChapterMeta
+                                ? activeChapterMeta.shortTitle
+                                : '专题刷题',
                             idx,
                             'bank',
                           )
                         }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            startSession(
+                              filteredQuestions.map((item) => item.id),
+                              activeChapterMeta ? activeChapterMeta.shortTitle : '专题刷题',
+                              idx,
+                              'bank',
+                            );
+                          }
+                        }}
                         className="group flex flex-col justify-between gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-left transition hover:border-emerald-500/50 hover:shadow-sm cursor-pointer"
                       >
                         <div className="space-y-1.5">
@@ -614,18 +805,44 @@ export function PracticeView({
                               <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                                 {DIFF_LABEL[q.difficulty]}
                               </span>
+                              {q.isAiGenerated && (
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-indigo-500/15 px-1.5 py-0.5 font-bold text-indigo-700 dark:text-indigo-300">
+                                  <Sparkles className="h-3 w-3" />
+                                  <span>{q.aiSource === 'variant' ? '变式' : 'AI'}</span>
+                                </span>
+                              )}
                               {isWeakMatch && (
-                                <span className="rounded-md bg-indigo-500/12 px-1.5 py-0.5 font-semibold text-indigo-700 dark:text-indigo-300">
+                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-800 dark:text-amber-300">
                                   薄弱关联
                                 </span>
                               )}
                             </div>
 
-                            {rec?.lastStatus === 'correct' ? (
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                            ) : rec?.inMistakeBook && !rec.mistakeResolved ? (
-                              <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
-                            ) : null}
+                            <div className="flex items-center gap-1">
+                              {due ? (
+                                <Flame className="h-4 w-4 shrink-0 text-orange-500" />
+                              ) : rec?.inMistakeBook && stage === 'first_pass' ? (
+                                <Clock className="h-4 w-4 shrink-0 text-sky-500" />
+                              ) : rec?.lastStatus === 'correct' ? (
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                              ) : rec?.inMistakeBook ? (
+                                <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
+                              ) : null}
+
+                              {q.isAiGenerated && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDeleteAiQuestion(q.id);
+                                  }}
+                                  title="删除该 AI 收藏题"
+                                  className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-600 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </div>
 
                           <h3 className="text-sm font-bold text-slate-900 group-hover:text-emerald-700 dark:text-slate-100 dark:group-hover:text-emerald-300">
@@ -638,11 +855,11 @@ export function PracticeView({
 
                         <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-2 text-[11px] text-slate-400 dark:text-slate-500">
                           <span className="truncate">{q.sectionTitle}</span>
-                          <span className="shrink-0 font-semibold text-emerald-600 group-hover:translate-x-0.5 transition dark:text-emerald-400">
+                          <span className="shrink-0 font-semibold text-emerald-600 transition group-hover:translate-x-0.5 dark:text-emerald-400">
                             {rec && rec.attempts > 0 ? '继续练习 →' : '开始作答 →'}
                           </span>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -651,6 +868,20 @@ export function PracticeView({
           )}
         </>
       )}
+
+      <AiGeneratorModal
+        open={generatorOpen}
+        storage={storage}
+        allPracticeQuestions={allBankQuestions}
+        aiConfig={aiConfig}
+        isAiConfigured={isAiConfigured}
+        onClose={() => setGeneratorOpen(false)}
+        onOpenAiSettings={() => {
+          setGeneratorOpen(false);
+          setAiModalOpen(true);
+        }}
+        onGenerated={handleAiQuestionsGenerated}
+      />
 
       <AiSettingsModal
         open={aiModalOpen}

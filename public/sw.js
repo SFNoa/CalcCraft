@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calccraft-pwa-v3';
+const CACHE_NAME = 'calccraft-pwa-v4';
 const APP_SHELL_URLS = [
   '/',
   '/index.html',

@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  getEffectiveMistakeStage,
   MISTAKE_REASON_OPTIONS,
+  PRACTICE_CHAPTERS,
+  type DistilledInsight,
+  type MistakeMasteryStage,
   type MistakeReasonTag,
+  type MistakeReviewIntervalHours,
+  type PracticeChapterId,
   type PracticeLastStatus,
+  type PracticeQuestion,
   type PracticeQuestionRecord,
 } from '../types/practice';
 import {
@@ -48,11 +55,79 @@ export function createDefaultStorage(theme: ThemeMode): CalcCraftStorage {
     },
     practice: {
       records: {},
+      savedAiQuestions: [],
+      reviewIntervalHours: 24,
     },
   };
 }
 
 const VALID_REASON_TAGS = new Set<string>(MISTAKE_REASON_OPTIONS.map((r) => r.id));
+const VALID_CHAPTER_IDS = new Set<string>(PRACTICE_CHAPTERS.map((c) => c.id));
+const MAX_SAVED_AI_QUESTIONS = 60;
+
+function sanitizeIntervalHours(raw: unknown): MistakeReviewIntervalHours {
+  if (raw === 12 || raw === 24 || raw === 72) return raw;
+  return 24;
+}
+
+function sanitizeDistilledInsights(raw: unknown): DistilledInsight[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DistilledInsight[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.id !== 'string' || typeof obj.text !== 'string' || !obj.text.trim()) {
+      continue;
+    }
+    out.push({
+      id: obj.id.slice(0, 64),
+      text: obj.text.trim().slice(0, 420),
+      createdAt: Math.max(
+        0,
+        Math.floor(clampNumber(obj.createdAt, 0, Number.MAX_SAFE_INTEGER, Date.now())),
+      ),
+      ...(typeof obj.tierLabel === 'string' && obj.tierLabel.trim()
+        ? { tierLabel: obj.tierLabel.trim().slice(0, 32) }
+        : {}),
+    });
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
+function sanitizeSavedAiQuestion(raw: unknown): PracticeQuestion | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  if (
+    typeof obj.id !== 'string' ||
+    !obj.id.trim() ||
+    typeof obj.title !== 'string' ||
+    !obj.title.trim() ||
+    !VALID_CHAPTER_IDS.has(String(obj.chapter)) ||
+    !Array.isArray(obj.promptSegments) ||
+    !Array.isArray(obj.solutionSegments)
+  ) {
+    return null;
+  }
+  const type = obj.type;
+  if (type !== 'choice' && type !== 'fill' && type !== 'written') {
+    return null;
+  }
+  if (type === 'choice' && (!Array.isArray(obj.options) || obj.options.length !== 4)) {
+    return null;
+  }
+  if (type === 'fill' && typeof obj.answerTex !== 'string') {
+    return null;
+  }
+  if (type === 'written' && !Array.isArray(obj.rubric)) {
+    return null;
+  }
+  return {
+    ...(obj as unknown as PracticeQuestion),
+    chapter: obj.chapter as PracticeChapterId,
+    isAiGenerated: true,
+  };
+}
 
 function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
   if (!raw || typeof raw !== 'object') {
@@ -90,6 +165,30 @@ function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
       )
     : [];
 
+  const inMistakeBook = Boolean(obj.inMistakeBook);
+  const rawStage = obj.mistakeStage;
+  const mistakeStage: MistakeMasteryStage =
+    rawStage === 'pending' || rawStage === 'first_pass' || rawStage === 'mastered'
+      ? rawStage
+      : obj.mistakeResolved
+        ? 'mastered'
+        : 'pending';
+  const mistakeResolved = mistakeStage === 'mastered';
+
+  const firstPassedAt =
+    typeof obj.firstPassedAt === 'number' && Number.isFinite(obj.firstPassedAt) && obj.firstPassedAt > 0
+      ? Math.floor(obj.firstPassedAt)
+      : undefined;
+  const reviewDueAt =
+    typeof obj.reviewDueAt === 'number' && Number.isFinite(obj.reviewDueAt) && obj.reviewDueAt > 0
+      ? Math.floor(obj.reviewDueAt)
+      : undefined;
+  const masteredAt =
+    typeof obj.masteredAt === 'number' && Number.isFinite(obj.masteredAt) && obj.masteredAt > 0
+      ? Math.floor(obj.masteredAt)
+      : undefined;
+  const distilledInsights = sanitizeDistilledInsights(obj.distilledInsights);
+
   return {
     attempts,
     correctCount,
@@ -102,8 +201,12 @@ function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
     ...(typeof obj.lastFeedback === 'string' && obj.lastFeedback.trim()
       ? { lastFeedback: obj.lastFeedback.slice(0, 800) }
       : {}),
-    inMistakeBook: Boolean(obj.inMistakeBook),
-    mistakeResolved: Boolean(obj.mistakeResolved),
+    inMistakeBook,
+    mistakeResolved,
+    mistakeStage,
+    ...(firstPassedAt ? { firstPassedAt } : {}),
+    ...(reviewDueAt ? { reviewDueAt } : {}),
+    ...(masteredAt ? { masteredAt } : {}),
     mistakeCount: Math.max(
       0,
       Math.floor(clampNumber(obj.mistakeCount, 0, 100_000, 0)),
@@ -111,6 +214,7 @@ function sanitizePracticeRecord(raw: unknown): PracticeQuestionRecord | null {
     ...(obj.manualBookmarked ? { manualBookmarked: true } : {}),
     reasonTags,
     note: typeof obj.note === 'string' ? obj.note.slice(0, 500) : '',
+    ...(distilledInsights.length > 0 ? { distilledInsights } : {}),
     updatedAt: Math.max(
       0,
       Math.floor(clampNumber(obj.updatedAt, 0, Number.MAX_SAFE_INTEGER, 0)),
@@ -361,6 +465,13 @@ function loadStorage(): CalcCraftStorage {
         practiceRecords[id] = clean;
       }
     }
+    const savedAiQuestions = (
+      Array.isArray(rawPractice.savedAiQuestions) ? rawPractice.savedAiQuestions : []
+    )
+      .map(sanitizeSavedAiQuestion)
+      .filter((q): q is PracticeQuestion => q !== null)
+      .slice(0, MAX_SAVED_AI_QUESTIONS);
+    const reviewIntervalHours = sanitizeIntervalHours(rawPractice.reviewIntervalHours);
 
     return {
       schemaVersion: 1,
@@ -382,6 +493,8 @@ function loadStorage(): CalcCraftStorage {
       },
       practice: {
         records: practiceRecords,
+        savedAiQuestions,
+        reviewIntervalHours,
       },
     };
   } catch {
@@ -551,6 +664,7 @@ export function useAppStorage() {
         maxScore?: number;
         answerText?: string;
         feedback?: string;
+        aiQuestion?: PracticeQuestion;
       },
     ) => {
       const now = Date.now();
@@ -560,18 +674,36 @@ export function useAppStorage() {
         const prevAttempts = existing?.attempts ?? 0;
         const prevCorrect = existing?.correctCount ?? 0;
         const prevMistakes = existing?.mistakeCount ?? 0;
+        const intervalMs = (prev.practice.reviewIntervalHours ?? 24) * 3_600_000;
 
         let inMistakeBook = existing?.inMistakeBook ?? false;
-        let mistakeResolved = existing?.mistakeResolved ?? false;
+        let mistakeStage: MistakeMasteryStage = getEffectiveMistakeStage(existing);
+        let firstPassedAt = existing?.firstPassedAt;
+        let reviewDueAt = existing?.reviewDueAt;
+        let masteredAt = existing?.masteredAt;
 
         if (!isCorrect) {
+          // Wrong or partial -> enters/resets to 'pending'
           inMistakeBook = true;
-          mistakeResolved = false;
-        } else if (inMistakeBook && !mistakeResolved) {
-          // Mastered on retry -> archive as resolved inside Mistake Notebook
-          mistakeResolved = true;
+          mistakeStage = 'pending';
+          firstPassedAt = undefined;
+          reviewDueAt = undefined;
+          masteredAt = undefined;
+        } else if (inMistakeBook) {
+          if (mistakeStage === 'pending') {
+            // 1st correct pass -> enters spaced cooldown ('first_pass')
+            mistakeStage = 'first_pass';
+            firstPassedAt = now;
+            reviewDueAt = now + intervalMs;
+            masteredAt = undefined;
+          } else if (mistakeStage === 'first_pass') {
+            // Spaced re-test passed -> 'mastered'
+            mistakeStage = 'mastered';
+            masteredAt = now;
+          }
         }
 
+        const mistakeResolved = mistakeStage === 'mastered';
         const nextMaxScore = outcome.maxScore ?? existing?.maxScore;
         const nextBestScore =
           outcome.score !== undefined
@@ -580,9 +712,24 @@ export function useAppStorage() {
               : outcome.score
             : existing?.bestScore;
 
+        // Auto-persist ephemeral AI-generated question if wrong/partial or already saved
+        let savedAiQuestions = prev.practice.savedAiQuestions;
+        if (
+          outcome.aiQuestion &&
+          (!isCorrect || inMistakeBook) &&
+          !savedAiQuestions.some((q) => q.id === outcome.aiQuestion!.id)
+        ) {
+          savedAiQuestions = [
+            { ...outcome.aiQuestion, isAiGenerated: true, createdAt: outcome.aiQuestion.createdAt ?? now },
+            ...savedAiQuestions,
+          ].slice(0, MAX_SAVED_AI_QUESTIONS);
+        }
+
         return {
           ...prev,
           practice: {
+            ...prev.practice,
+            savedAiQuestions,
             records: {
               ...prev.practice.records,
               [questionId]: {
@@ -603,10 +750,17 @@ export function useAppStorage() {
                     : {}),
                 inMistakeBook,
                 mistakeResolved,
+                mistakeStage,
+                ...(firstPassedAt ? { firstPassedAt } : {}),
+                ...(reviewDueAt ? { reviewDueAt } : {}),
+                ...(masteredAt ? { masteredAt } : {}),
                 mistakeCount: prevMistakes + (isCorrect ? 0 : 1),
                 ...(existing?.manualBookmarked ? { manualBookmarked: true } : {}),
                 reasonTags: existing?.reasonTags ?? [],
                 note: existing?.note ?? '',
+                ...(existing?.distilledInsights?.length
+                  ? { distilledInsights: existing.distilledInsights }
+                  : {}),
                 updatedAt: now,
               },
             },
@@ -617,37 +771,61 @@ export function useAppStorage() {
     [],
   );
 
-  const togglePracticeMistakeBookmark = useCallback((questionId: string) => {
-    const now = Date.now();
-    setStorage((prev) => {
-      const existing = prev.practice.records[questionId];
-      const nextInBook = !(existing?.inMistakeBook && !existing?.mistakeResolved);
-      return {
-        ...prev,
-        practice: {
-          records: {
-            ...prev.practice.records,
-            [questionId]: {
-              attempts: existing?.attempts ?? 0,
-              correctCount: existing?.correctCount ?? 0,
-              lastStatus: existing?.lastStatus ?? 'unattempted',
-              ...(existing?.bestScore !== undefined ? { bestScore: existing.bestScore } : {}),
-              ...(existing?.maxScore !== undefined ? { maxScore: existing.maxScore } : {}),
-              ...(existing?.lastAnswerText ? { lastAnswerText: existing.lastAnswerText } : {}),
-              ...(existing?.lastFeedback ? { lastFeedback: existing.lastFeedback } : {}),
-              inMistakeBook: nextInBook,
-              mistakeResolved: false,
-              mistakeCount: existing?.mistakeCount ?? 0,
-              ...(nextInBook ? { manualBookmarked: true } : {}),
-              reasonTags: existing?.reasonTags ?? [],
-              note: existing?.note ?? '',
-              updatedAt: now,
+  const togglePracticeMistakeBookmark = useCallback(
+    (questionId: string, aiQuestion?: PracticeQuestion) => {
+      const now = Date.now();
+      setStorage((prev) => {
+        const existing = prev.practice.records[questionId];
+        const stage = getEffectiveMistakeStage(existing);
+        const currentlyActive = Boolean(existing?.inMistakeBook && stage !== 'mastered');
+        const nextInBook = !currentlyActive;
+
+        let savedAiQuestions = prev.practice.savedAiQuestions;
+        if (
+          nextInBook &&
+          aiQuestion &&
+          !savedAiQuestions.some((q) => q.id === aiQuestion.id)
+        ) {
+          savedAiQuestions = [
+            { ...aiQuestion, isAiGenerated: true, createdAt: aiQuestion.createdAt ?? now },
+            ...savedAiQuestions,
+          ].slice(0, MAX_SAVED_AI_QUESTIONS);
+        }
+
+        return {
+          ...prev,
+          practice: {
+            ...prev.practice,
+            savedAiQuestions,
+            records: {
+              ...prev.practice.records,
+              [questionId]: {
+                attempts: existing?.attempts ?? 0,
+                correctCount: existing?.correctCount ?? 0,
+                lastStatus: existing?.lastStatus ?? 'unattempted',
+                ...(existing?.bestScore !== undefined ? { bestScore: existing.bestScore } : {}),
+                ...(existing?.maxScore !== undefined ? { maxScore: existing.maxScore } : {}),
+                ...(existing?.lastAnswerText ? { lastAnswerText: existing.lastAnswerText } : {}),
+                ...(existing?.lastFeedback ? { lastFeedback: existing.lastFeedback } : {}),
+                inMistakeBook: nextInBook,
+                mistakeResolved: false,
+                mistakeStage: 'pending',
+                mistakeCount: existing?.mistakeCount ?? 0,
+                ...(nextInBook ? { manualBookmarked: true } : {}),
+                reasonTags: existing?.reasonTags ?? [],
+                note: existing?.note ?? '',
+                ...(existing?.distilledInsights?.length
+                  ? { distilledInsights: existing.distilledInsights }
+                  : {}),
+                updatedAt: now,
+              },
             },
           },
-        },
-      };
-    });
-  }, []);
+        };
+      });
+    },
+    [],
+  );
 
   const updatePracticeMistakeMeta = useCallback(
     (
@@ -657,14 +835,37 @@ export function useAppStorage() {
         note?: string;
         inMistakeBook?: boolean;
         mistakeResolved?: boolean;
+        mistakeStage?: MistakeMasteryStage;
       },
     ) => {
       const now = Date.now();
       setStorage((prev) => {
         const existing = prev.practice.records[questionId];
+        const intervalMs = (prev.practice.reviewIntervalHours ?? 24) * 3_600_000;
+        let nextStage: MistakeMasteryStage = getEffectiveMistakeStage(existing);
+        if (patch.mistakeStage) {
+          nextStage = patch.mistakeStage;
+        } else if (patch.mistakeResolved !== undefined) {
+          nextStage = patch.mistakeResolved ? 'mastered' : 'pending';
+        }
+        const nextResolved = nextStage === 'mastered';
+        const firstPassedAt =
+          nextStage === 'first_pass'
+            ? existing?.firstPassedAt ?? now
+            : nextStage === 'mastered'
+              ? existing?.firstPassedAt
+              : undefined;
+        const reviewDueAt =
+          nextStage === 'first_pass'
+            ? existing?.reviewDueAt ?? now + intervalMs
+            : undefined;
+        const masteredAt =
+          nextStage === 'mastered' ? existing?.masteredAt ?? now : undefined;
+
         return {
           ...prev,
           practice: {
+            ...prev.practice,
             records: {
               ...prev.practice.records,
               [questionId]: {
@@ -676,7 +877,11 @@ export function useAppStorage() {
                 ...(existing?.lastAnswerText ? { lastAnswerText: existing.lastAnswerText } : {}),
                 ...(existing?.lastFeedback ? { lastFeedback: existing.lastFeedback } : {}),
                 inMistakeBook: patch.inMistakeBook ?? existing?.inMistakeBook ?? true,
-                mistakeResolved: patch.mistakeResolved ?? existing?.mistakeResolved ?? false,
+                mistakeResolved: nextResolved,
+                mistakeStage: nextStage,
+                ...(firstPassedAt ? { firstPassedAt } : {}),
+                ...(reviewDueAt ? { reviewDueAt } : {}),
+                ...(masteredAt ? { masteredAt } : {}),
                 mistakeCount: existing?.mistakeCount ?? 0,
                 ...(existing?.manualBookmarked ? { manualBookmarked: true } : {}),
                 reasonTags: patch.reasonTags ?? existing?.reasonTags ?? [],
@@ -684,6 +889,9 @@ export function useAppStorage() {
                   patch.note !== undefined
                     ? patch.note.slice(0, 500)
                     : existing?.note ?? '',
+                ...(existing?.distilledInsights?.length
+                  ? { distilledInsights: existing.distilledInsights }
+                  : {}),
                 updatedAt: now,
               },
             },
@@ -693,6 +901,168 @@ export function useAppStorage() {
     },
     [],
   );
+
+  const saveAiPracticeQuestion = useCallback((question: PracticeQuestion) => {
+    const now = Date.now();
+    setStorage((prev) => {
+      if (prev.practice.savedAiQuestions.some((q) => q.id === question.id)) {
+        return prev;
+      }
+      return {
+        ...prev,
+        practice: {
+          ...prev.practice,
+          savedAiQuestions: [
+            { ...question, isAiGenerated: true, createdAt: question.createdAt ?? now },
+            ...prev.practice.savedAiQuestions,
+          ].slice(0, MAX_SAVED_AI_QUESTIONS),
+        },
+      };
+    });
+  }, []);
+
+  const deleteAiPracticeQuestion = useCallback((questionId: string) => {
+    setStorage((prev) => {
+      const nextRecords = { ...prev.practice.records };
+      delete nextRecords[questionId];
+      return {
+        ...prev,
+        practice: {
+          ...prev.practice,
+          savedAiQuestions: prev.practice.savedAiQuestions.filter((q) => q.id !== questionId),
+          records: nextRecords,
+        },
+      };
+    });
+  }, []);
+
+  const addPracticeDistilledInsights = useCallback(
+    (
+      questionId: string,
+      items: readonly { text: string; tierLabel?: string }[],
+      aiQuestion?: PracticeQuestion,
+    ) => {
+      const cleaned = items
+        .map((it) => ({ text: it.text.trim().slice(0, 420), tierLabel: it.tierLabel }))
+        .filter((it) => it.text.length > 0);
+      if (cleaned.length === 0) return;
+
+      const now = Date.now();
+      setStorage((prev) => {
+        const existing = prev.practice.records[questionId];
+        const prevInsights = existing?.distilledInsights ?? [];
+        const existingTexts = new Set(prevInsights.map((i) => i.text));
+        const newEntries: DistilledInsight[] = [];
+        cleaned.forEach((item, idx) => {
+          if (!existingTexts.has(item.text)) {
+            existingTexts.add(item.text);
+            newEntries.push({
+              id: `ins-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+              text: item.text,
+              createdAt: now + idx,
+              ...(item.tierLabel ? { tierLabel: item.tierLabel } : {}),
+            });
+          }
+        });
+        if (newEntries.length === 0) return prev;
+
+        const mergedInsights = [...newEntries, ...prevInsights].slice(0, 15);
+        const stage = existing?.inMistakeBook ? getEffectiveMistakeStage(existing) : 'pending';
+
+        let savedAiQuestions = prev.practice.savedAiQuestions;
+        if (aiQuestion && !savedAiQuestions.some((q) => q.id === aiQuestion.id)) {
+          savedAiQuestions = [
+            { ...aiQuestion, isAiGenerated: true, createdAt: aiQuestion.createdAt ?? now },
+            ...savedAiQuestions,
+          ].slice(0, MAX_SAVED_AI_QUESTIONS);
+        }
+
+        return {
+          ...prev,
+          practice: {
+            ...prev.practice,
+            savedAiQuestions,
+            records: {
+              ...prev.practice.records,
+              [questionId]: {
+                attempts: existing?.attempts ?? 0,
+                correctCount: existing?.correctCount ?? 0,
+                lastStatus: existing?.lastStatus ?? 'unattempted',
+                ...(existing?.bestScore !== undefined ? { bestScore: existing.bestScore } : {}),
+                ...(existing?.maxScore !== undefined ? { maxScore: existing.maxScore } : {}),
+                ...(existing?.lastAnswerText ? { lastAnswerText: existing.lastAnswerText } : {}),
+                ...(existing?.lastFeedback ? { lastFeedback: existing.lastFeedback } : {}),
+                inMistakeBook: true,
+                mistakeResolved: stage === 'mastered',
+                mistakeStage: stage,
+                ...(existing?.firstPassedAt ? { firstPassedAt: existing.firstPassedAt } : {}),
+                ...(existing?.reviewDueAt ? { reviewDueAt: existing.reviewDueAt } : {}),
+                ...(existing?.masteredAt ? { masteredAt: existing.masteredAt } : {}),
+                mistakeCount: existing?.mistakeCount ?? 0,
+                ...(existing?.manualBookmarked ? { manualBookmarked: true } : {}),
+                reasonTags: existing?.reasonTags ?? [],
+                note: existing?.note ?? '',
+                distilledInsights: mergedInsights,
+                updatedAt: now,
+              },
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const removePracticeDistilledInsight = useCallback(
+    (questionId: string, insightId: string) => {
+      const now = Date.now();
+      setStorage((prev) => {
+        const existing = prev.practice.records[questionId];
+        if (!existing?.distilledInsights) return prev;
+        const nextInsights = existing.distilledInsights.filter((i) => i.id !== insightId);
+        return {
+          ...prev,
+          practice: {
+            ...prev.practice,
+            records: {
+              ...prev.practice.records,
+              [questionId]: {
+                ...existing,
+                distilledInsights: nextInsights.length > 0 ? nextInsights : undefined,
+                updatedAt: now,
+              },
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const setPracticeReviewInterval = useCallback((hours: MistakeReviewIntervalHours) => {
+    const intervalMs = hours * 3_600_000;
+    setStorage((prev) => {
+      const nextRecords: Record<string, PracticeQuestionRecord> = {};
+      for (const [id, rec] of Object.entries(prev.practice.records)) {
+        if (rec.inMistakeBook && getEffectiveMistakeStage(rec) === 'first_pass' && rec.firstPassedAt) {
+          nextRecords[id] = {
+            ...rec,
+            reviewDueAt: rec.firstPassedAt + intervalMs,
+          };
+        } else {
+          nextRecords[id] = rec;
+        }
+      }
+      return {
+        ...prev,
+        practice: {
+          ...prev.practice,
+          reviewIntervalHours: hours,
+          records: nextRecords,
+        },
+      };
+    });
+  }, []);
 
   const resetDrillProgress = useCallback(() => {
     setStorage((prev) => ({
@@ -722,6 +1092,11 @@ export function useAppStorage() {
     recordPracticeAttempt,
     togglePracticeMistakeBookmark,
     updatePracticeMistakeMeta,
+    saveAiPracticeQuestion,
+    deleteAiPracticeQuestion,
+    addPracticeDistilledInsights,
+    removePracticeDistilledInsight,
+    setPracticeReviewInterval,
     resetDrillProgress,
     resetAllProgress,
     replaceStorage,

@@ -15,6 +15,7 @@ export interface SyncMeta {
   drillResetAt?: number;
   trickResetAt?: number;
   deletedCustomIds: Record<string, number>;
+  deletedAiQuestionIds?: Record<string, number>;
 }
 
 export interface SyncConfig {

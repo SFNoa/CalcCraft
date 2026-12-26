@@ -8,15 +8,21 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Eye,
+  Flame,
   FlaskConical,
+  Layers,
   Loader2,
   MessageSquare,
   RotateCcw,
+  Save,
   Send,
   Settings2,
   Sparkles,
   Tag,
+  Trash2,
+  Wand2,
   XCircle,
 } from 'lucide-react';
 import { EXAM_TRICKS } from '../../data/examTricks';
@@ -27,32 +33,55 @@ import {
   type AiConfig,
 } from '../../types/ai';
 import {
+  getEffectiveMistakeStage,
   getPracticeChapterMeta,
+  isMistakeReviewDue,
   MISTAKE_REASON_OPTIONS,
+  type MistakeMasteryStage,
   type MistakeReasonTag,
+  type MistakeReviewIntervalHours,
   type PracticeQuestion,
   type PracticeQuestionRecord,
+  type ThreeTierHint,
 } from '../../types/practice';
 import {
-  askPracticeFollowUp,
   evaluateFillAnswerWithAi,
   gradeWrittenAnswerWithAi,
   ocrHandwritingToMath,
   type FillAiCheckResult,
   type WrittenAiGradeResult,
 } from '../../utils/aiJudge';
+import {
+  askPracticeFollowUpThreeTier,
+  getPracticeThreeTierHint,
+} from '../../utils/aiPractice';
 import { checkFillAnswer, type FillCheckResult } from '../../utils/mathEquivalence';
+import {
+  splitIntoDistillCandidates,
+  type DistillCandidate,
+} from '../../utils/sentenceDistill';
 import { AiMathText } from '../common/AiMathText';
 import { MathFormula } from '../common/MathFormula';
 import { RichMathText } from '../common/RichMathText';
+import { DistillModal } from './DistillModal';
 import { HandwritingUploader } from './HandwritingUploader';
 import { MathIdeEditor } from './MathIdeEditor';
+import { ThreeTierHintCard } from './ThreeTierHintCard';
+
+interface PracticeChatItem {
+  role: 'user' | 'assistant';
+  content: string;
+  threeTier?: ThreeTierHint;
+}
 
 interface PracticeQuestionCardProps {
   question: PracticeQuestion;
   record?: PracticeQuestionRecord;
+  isSavedAiQuestion?: boolean;
+  reviewIntervalHours: MistakeReviewIntervalHours;
   aiConfig: AiConfig;
   isAiConfigured: boolean;
+  variantBusy?: boolean;
   onOpenAiSettings: () => void;
   onRecordAttempt: (
     questionId: string,
@@ -62,9 +91,11 @@ interface PracticeQuestionCardProps {
       maxScore?: number;
       answerText?: string;
       feedback?: string;
+      aiQuestion?: PracticeQuestion;
     },
   ) => void;
-  onToggleBookmark: (questionId: string) => void;
+  onToggleBookmark: (questionId: string, aiQuestion?: PracticeQuestion) => void;
+  onSaveAiQuestion?: (question: PracticeQuestion) => void;
   onUpdateMistakeMeta: (
     questionId: string,
     patch: {
@@ -72,8 +103,16 @@ interface PracticeQuestionCardProps {
       note?: string;
       inMistakeBook?: boolean;
       mistakeResolved?: boolean;
+      mistakeStage?: MistakeMasteryStage;
     },
   ) => void;
+  onAddDistilledInsights: (
+    questionId: string,
+    items: readonly { text: string; tierLabel?: string }[],
+    aiQuestion?: PracticeQuestion,
+  ) => void;
+  onRemoveDistilledInsight: (questionId: string, insightId: string) => void;
+  onGenerateVariant?: (question: PracticeQuestion, record?: PracticeQuestionRecord) => void;
   onJumpToLabFormula: () => void;
   onJumpToLabTrick: () => void;
   onNextQuestion?: () => void;
@@ -91,8 +130,7 @@ const DIFFICULTY_META: Record<
 > = {
   basic: {
     label: '基础巩固',
-    badgeClass:
-      'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+    badgeClass: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
   },
   standard: {
     label: '考场常规',
@@ -107,12 +145,19 @@ const DIFFICULTY_META: Record<
 export function PracticeQuestionCard({
   question,
   record,
+  isSavedAiQuestion = false,
+  reviewIntervalHours,
   aiConfig,
   isAiConfigured,
+  variantBusy = false,
   onOpenAiSettings,
   onRecordAttempt,
   onToggleBookmark,
+  onSaveAiQuestion,
   onUpdateMistakeMeta,
+  onAddDistilledInsights,
+  onRemoveDistilledInsight,
+  onGenerateVariant,
   onJumpToLabFormula,
   onJumpToLabTrick,
   onNextQuestion,
@@ -135,13 +180,26 @@ export function PracticeQuestionCard({
   );
   const [showSolution, setShowSolution] = useState(false);
 
-  // AI loading / error / follow-up state
+  // 3-stage transition feedback banner for current attempt
+  const [stageNotice, setStageNotice] = useState<string | null>(null);
+
+  // Pre-answer 3-tier AI hint
+  const [preHint, setPreHint] = useState<ThreeTierHint | null>(null);
+  const [preHintBusy, setPreHintBusy] = useState(false);
+
+  // AI loading / error / follow-up state (3-tier enabled)
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
-  const [chatHistory, setChatHistory] = useState<AiChatTurn[]>([]);
+  const [chatItems, setChatItems] = useState<PracticeChatItem[]>([]);
   const [followUpInput, setFollowUpInput] = useState('');
   const [followUpBusy, setFollowUpBusy] = useState(false);
+
+  // Distillation modal state
+  const [distillOpen, setDistillOpen] = useState(false);
+  const [distillCandidates, setDistillCandidates] = useState<DistillCandidate[]>([]);
+  const [distillSavedToast, setDistillSavedToast] = useState<string | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
 
   // Local reflection note draft synced with record
@@ -173,7 +231,11 @@ export function PracticeQuestionCard({
     [question.relatedTrickIds],
   );
 
-  const isActiveMistake = Boolean(record?.inMistakeBook && !record?.mistakeResolved);
+  const currentStage = getEffectiveMistakeStage(record);
+  const isActiveMistake = Boolean(record?.inMistakeBook && currentStage !== 'mastered');
+  const isDueForReview = isMistakeReviewDue(record);
+  const aiQuestionPayload = question.isAiGenerated ? question : undefined;
+
   const hasSubmittedThisTurn =
     selectedChoice !== null ||
     fillResult !== null ||
@@ -190,6 +252,28 @@ export function PracticeQuestionCard({
     (writtenGrade !== null && writtenGrade.verdict !== 'correct') ||
     (selfGradedStatus !== null && selfGradedStatus !== 'correct');
 
+  const computeTransitionNotice = (status: 'correct' | 'partial' | 'wrong') => {
+    if (status !== 'correct') {
+      if (record?.inMistakeBook && currentStage !== 'pending') {
+        setStageNotice('本次复测未完全通过，已自动回退至「未解决」队列，建议重温解析并标记错因。');
+      } else if (question.isAiGenerated) {
+        setStageNotice('已自动将这道 AI 题目持久化收入错题本，便于后续间隔复测与云端同步。');
+      } else {
+        setStageNotice(null);
+      }
+      return;
+    }
+    if (record?.inMistakeBook) {
+      if (currentStage === 'pending') {
+        setStageNotice(
+          `初次做对！已进入「待间隔复测」状态（${reviewIntervalHours} 小时后自动高亮提醒复测，也可随时提前复测验证）。`,
+        );
+      } else if (currentStage === 'first_pass') {
+        setStageNotice('间隔复测通过！该错题已正式晋升为「彻底掌握」，真棒！');
+      }
+    }
+  };
+
   const handleResetTurn = () => {
     abortRef.current?.abort();
     setSelectedChoice(null);
@@ -199,8 +283,44 @@ export function PracticeQuestionCard({
     setWrittenGrade(null);
     setSelfGradedStatus(null);
     setShowSolution(false);
+    setStageNotice(null);
     setAiError(null);
     setOcrNotice(null);
+  };
+
+  const openDistillWithCandidates = (candidates: DistillCandidate[]) => {
+    setDistillCandidates(candidates);
+    setDistillOpen(true);
+  };
+
+  const handleConfirmDistill = (selected: { text: string; tierLabel?: string }[]) => {
+    onAddDistilledInsights(question.id, selected, aiQuestionPayload);
+    setDistillSavedToast(`已成功蒸馏 ${selected.length} 条启发金句到本题错题本（云端同步中）！`);
+    window.setTimeout(() => setDistillSavedToast(null), 4000);
+  };
+
+  // --- Pre-answer 3-tier AI Hint ---
+  const handleRequestPreHint = async () => {
+    if (preHintBusy) return;
+    if (!isAiConfigured) {
+      onOpenAiSettings();
+      return;
+    }
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setPreHintBusy(true);
+    setAiError(null);
+
+    try {
+      const hint = await getPracticeThreeTierHint(aiConfig, question, controller.signal);
+      setPreHint(hint);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setAiError(err instanceof Error ? err.message : '获取三段式提示失败，请重试。');
+    } finally {
+      setPreHintBusy(false);
+    }
   };
 
   // --- Choice submit ---
@@ -209,9 +329,12 @@ export function PracticeQuestionCard({
     setSelectedChoice(idx);
     setShowSolution(true);
     const isCorrect = idx === question.correctIndex;
+    const status = isCorrect ? 'correct' : 'wrong';
+    computeTransitionNotice(status);
     onRecordAttempt(question.id, {
-      status: isCorrect ? 'correct' : 'wrong',
+      status,
       answerText: question.options[idx].label,
+      aiQuestion: aiQuestionPayload,
     });
   };
 
@@ -231,16 +354,19 @@ export function PracticeQuestionCard({
     setFillResult(res);
     if (res.matched) {
       setShowSolution(true);
+      computeTransitionNotice('correct');
       onRecordAttempt(question.id, {
         status: 'correct',
         answerText: trimmed,
+        aiQuestion: aiQuestionPayload,
       });
     } else if (res.reason !== 'missing_constant') {
-      // Auto-record wrong attempt; if only missing +C let user fix or reveal
+      computeTransitionNotice('wrong');
       onRecordAttempt(question.id, {
         status: 'wrong',
         answerText: trimmed,
         feedback: res.hint,
+        aiQuestion: aiQuestionPayload,
       });
     }
   };
@@ -265,12 +391,15 @@ export function PracticeQuestionCard({
       const res = await evaluateFillAnswerWithAi(aiConfig, question, trimmed, controller.signal);
       setFillAiResult(res);
       setShowSolution(true);
+      const status = res.isEquivalent ? 'correct' : 'wrong';
+      computeTransitionNotice(status);
       onRecordAttempt(question.id, {
-        status: res.isEquivalent ? 'correct' : 'wrong',
+        status,
         answerText: trimmed,
         feedback: res.feedback,
+        aiQuestion: aiQuestionPayload,
       });
-      setChatHistory((prev) => [
+      setChatItems((prev) => [
         ...prev,
         { role: 'user', content: `我的填空作答：${trimmed}` },
         { role: 'assistant', content: res.feedback },
@@ -338,14 +467,16 @@ export function PracticeQuestionCard({
       );
       setWrittenGrade(result);
       setShowSolution(true);
+      computeTransitionNotice(result.verdict);
       onRecordAttempt(question.id, {
         status: result.verdict,
         score: result.score,
         maxScore: result.maxScore,
         answerText: result.recognizedText ?? textAnswer,
         feedback: result.feedback,
+        aiQuestion: aiQuestionPayload,
       });
-      setChatHistory((prev) => [
+      setChatItems((prev) => [
         ...prev,
         {
           role: 'user',
@@ -356,6 +487,7 @@ export function PracticeQuestionCard({
         {
           role: 'assistant',
           content: `得分 ${result.score}/${result.maxScore}。${result.feedback}`,
+          ...(result.threeTierGuidance ? { threeTier: result.threeTierGuidance } : {}),
         },
       ]);
     } catch (err) {
@@ -371,6 +503,7 @@ export function PracticeQuestionCard({
     if (question.type !== 'written') return;
     setSelfGradedStatus(status);
     setShowSolution(true);
+    computeTransitionNotice(status);
     const score =
       status === 'correct'
         ? question.maxScore
@@ -382,10 +515,11 @@ export function PracticeQuestionCard({
       score,
       maxScore: question.maxScore,
       answerText: editorValue.trim() || undefined,
+      aiQuestion: aiQuestionPayload,
     });
   };
 
-  // --- Per-question follow-up Q&A ---
+  // --- Per-question 3-Tier Follow-up Q&A ---
   const handleFollowUp = async () => {
     const q = followUpInput.trim();
     if (!q || followUpBusy) return;
@@ -401,17 +535,22 @@ export function PracticeQuestionCard({
     setAiError(null);
 
     try {
-      const reply = await askPracticeFollowUp(
+      const historyTurns: AiChatTurn[] = chatItems.map((item) => ({
+        role: item.role,
+        content: item.content,
+      }));
+      const threeTier = await askPracticeFollowUpThreeTier(
         aiConfig,
         question,
-        chatHistory,
+        historyTurns,
         q,
         controller.signal,
       );
-      setChatHistory((prev) => [
+      const flatSummary = `${threeTier.tier1Idea}\n${threeTier.tier2KeySteps}\n${threeTier.tier3FullAndCause}`;
+      setChatItems((prev) => [
         ...prev,
         { role: 'user', content: q },
-        { role: 'assistant', content: reply },
+        { role: 'assistant', content: flatSummary, threeTier },
       ]);
       setFollowUpInput('');
     } catch (err) {
@@ -445,17 +584,66 @@ export function PracticeQuestionCard({
           <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${diffMeta.badgeClass}`}>
             {diffMeta.label}
           </span>
-          {record && record.attempts > 0 && (
-            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-              已练 {record.attempts} 次
-              {record.bestScore !== undefined && record.maxScore !== undefined
-                ? ` · 最高 ${record.bestScore}/${record.maxScore}`
-                : ''}
+
+          {question.isAiGenerated && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+              <Sparkles className="h-3 w-3" />
+              <span>
+                {question.aiSource === 'variant'
+                  ? '同类变式题'
+                  : question.aiSource === 'targeted'
+                    ? 'AI 靶向命题'
+                    : 'AI 专题命题'}
+              </span>
+            </span>
+          )}
+
+          {record?.inMistakeBook && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                currentStage === 'mastered'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : isDueForReview
+                    ? 'bg-orange-500/18 text-orange-800 dark:text-orange-200'
+                    : currentStage === 'first_pass'
+                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                      : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+              }`}
+            >
+              {currentStage === 'mastered' ? (
+                <>
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>复测已掌握</span>
+                </>
+              ) : isDueForReview ? (
+                <>
+                  <Flame className="h-3 w-3" />
+                  <span>到期复测中</span>
+                </>
+              ) : currentStage === 'first_pass' ? (
+                <>
+                  <Clock className="h-3 w-3" />
+                  <span>初次做对 · 待复测</span>
+                </>
+              ) : (
+                <span>未解决错题</span>
+              )}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {question.isAiGenerated && !isSavedAiQuestion && onSaveAiQuestion && (
+            <button
+              type="button"
+              onClick={() => onSaveAiQuestion(question)}
+              className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:text-indigo-300 cursor-pointer"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span>收藏进题库</span>
+            </button>
+          )}
+
           {hasSubmittedThisTurn && (
             <button
               type="button"
@@ -466,9 +654,10 @@ export function PracticeQuestionCard({
               <span>重做</span>
             </button>
           )}
+
           <button
             type="button"
-            onClick={() => onToggleBookmark(question.id)}
+            onClick={() => onToggleBookmark(question.id, aiQuestionPayload)}
             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
               isActiveMistake
                 ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
@@ -490,6 +679,13 @@ export function PracticeQuestionCard({
         </div>
       </div>
 
+      {/* Variant Source Banner */}
+      {question.variantOfTitle && (
+        <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-3.5 py-2 text-xs text-indigo-900 dark:text-indigo-200">
+          <span className="font-bold">同类变式验真</span> · 针对错题「{question.variantOfTitle}」同考点换结构生成（答错或手动收藏将自动持久云同步）
+        </div>
+      )}
+
       {/* Question Title & Prompt */}
       <div className="space-y-3">
         <h3 className="text-base font-bold leading-snug text-slate-900 dark:text-slate-100">
@@ -507,36 +703,64 @@ export function PracticeQuestionCard({
           )}
         </div>
 
-        {/* Linked Intuition Lab Formula / Trick Chips */}
-        {(linkedFormulas.length > 0 || linkedTricks.length > 0) && (
+        {/* Linked Lab Chips + Pre-Answer 3-Tier Hint Button */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 font-semibold text-slate-500 dark:text-slate-400">
-              <FlaskConical className="h-3.5 w-3.5 text-indigo-500" />
-              <span>关联实验室：</span>
-            </span>
-            {linkedFormulas.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={onJumpToLabFormula}
-                className="rounded-full border border-indigo-500/25 bg-indigo-500/8 px-2.5 py-0.5 font-medium text-indigo-700 transition hover:bg-indigo-500/18 dark:text-indigo-300 cursor-pointer"
-                title="点击前往直觉实验室 · 公式道场复习"
-              >
-                公式 · {f.title}
-              </button>
-            ))}
-            {linkedTricks.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={onJumpToLabTrick}
-                className="rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 font-medium text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
-                title="点击前往直觉实验室 · 秒杀技巧库复习"
-              >
-                技巧 · {t.title}
-              </button>
-            ))}
+            {(linkedFormulas.length > 0 || linkedTricks.length > 0) && (
+              <>
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-500 dark:text-slate-400">
+                  <FlaskConical className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>关联：</span>
+                </span>
+                {linkedFormulas.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={onJumpToLabFormula}
+                    className="rounded-full border border-indigo-500/25 bg-indigo-500/8 px-2.5 py-0.5 font-medium text-indigo-700 transition hover:bg-indigo-500/18 dark:text-indigo-300 cursor-pointer"
+                  >
+                    公式 · {f.title}
+                  </button>
+                ))}
+                {linkedTricks.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={onJumpToLabTrick}
+                    className="rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 font-medium text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
+                  >
+                    技巧 · {t.title}
+                  </button>
+                ))}
+              </>
+            )}
           </div>
+
+          {!preHint && (
+            <button
+              type="button"
+              disabled={preHintBusy}
+              onClick={() => void handleRequestPreHint()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/[0.07] px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/15 disabled:opacity-50 dark:text-indigo-300 cursor-pointer"
+            >
+              {preHintBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Layers className="h-3.5 w-3.5" />
+              )}
+              <span>{preHintBusy ? '生成三阶提示中…' : '卡住了？向 AI 要三阶提示'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Pre-Answer 3-Tier Progressive Hint Card */}
+        {preHint && (
+          <ThreeTierHintCard
+            hint={preHint}
+            title="AI 做题前 · 三段式提示阶梯"
+            initialTier={1}
+            onDistill={openDistillWithCandidates}
+          />
         )}
       </div>
 
@@ -672,7 +896,6 @@ export function PracticeQuestionCard({
             </div>
           )}
 
-          {/* Local Fill Result Feedback */}
           {fillResult && !fillAiResult && (
             <div
               className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${
@@ -736,7 +959,6 @@ export function PracticeQuestionCard({
             </div>
           )}
 
-          {/* AI Recheck Feedback for Fill */}
           {fillAiResult && (
             <div
               className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${
@@ -745,11 +967,30 @@ export function PracticeQuestionCard({
                   : 'border-rose-500/35 bg-rose-500/10 text-rose-900 dark:text-rose-100'
               }`}
             >
-              <div className="mb-1 flex items-center gap-1.5 font-bold">
-                <Sparkles className="h-4 w-4" />
-                <span>
-                  {fillAiResult.isEquivalent ? 'AI 复核通过（数学等价）' : 'AI 复核未通过'}
+              <div className="mb-1 flex items-center justify-between gap-2 font-bold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="h-4 w-4" />
+                  <span>
+                    {fillAiResult.isEquivalent ? 'AI 复核通过（数学等价）' : 'AI 复核未通过'}
+                  </span>
                 </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDistillWithCandidates(
+                      splitIntoDistillCandidates(
+                        [fillAiResult.feedback, fillAiResult.suggestion]
+                          .filter(Boolean)
+                          .join('\n'),
+                        'AI 复核',
+                      ),
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-200 cursor-pointer"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>蒸馏进错题本</span>
+                </button>
               </div>
               <AiMathText text={fillAiResult.feedback} />
               {fillAiResult.suggestion && (
@@ -832,7 +1073,6 @@ export function PracticeQuestionCard({
             </button>
           </div>
 
-          {/* Written AI Grading Report */}
           {writtenGrade && (
             <div
               className={`space-y-3 rounded-2xl border p-4 ${
@@ -905,16 +1145,19 @@ export function PracticeQuestionCard({
 
               <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200">
                 <AiMathText text={writtenGrade.feedback} />
-                {writtenGrade.suggestion && (
-                  <div className="mt-1.5 rounded-lg bg-[var(--bg-surface)] px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
-                    <AiMathText text={`改进建议：${writtenGrade.suggestion}`} />
-                  </div>
-                )}
               </div>
+
+              {writtenGrade.threeTierGuidance && (
+                <ThreeTierHintCard
+                  hint={writtenGrade.threeTierGuidance}
+                  title="AI 扣分纠偏 · 三段式提示阶梯"
+                  initialTier={1}
+                  onDistill={openDistillWithCandidates}
+                />
+              )}
             </div>
           )}
 
-          {/* No-AI / Manual Self-Grading Fallback */}
           {showSolution && !writtenGrade && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs">
               <span className="font-semibold text-slate-700 dark:text-slate-200">
@@ -957,6 +1200,22 @@ export function PracticeQuestionCard({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* 3-Stage Mistake Transition Notice */}
+      {stageNotice && (
+        <div className="flex items-start gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200">
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+          <span>{stageNotice}</span>
+        </div>
+      )}
+
+      {/* Distill Saved Toast */}
+      {distillSavedToast && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/12 px-3.5 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>{distillSavedToast}</span>
         </div>
       )}
 
@@ -1031,29 +1290,68 @@ export function PracticeQuestionCard({
       )}
 
       {/* ================================================================= */}
-      {/* PER-QUESTION AI FOLLOW-UP Q&A                                     */}
+      {/* PER-QUESTION 3-TIER AI FOLLOW-UP Q&A + DISTILLATION               */}
       {/* ================================================================= */}
-      {showSolution && isAiConfigured && (
+      {(showSolution || preHint || hasSubmittedThisTurn) && (
         <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-            <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />
-            <span>对解析有疑问？直接向 AI 助教追问</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+              <MessageSquare className="h-3.5 w-3.5 text-indigo-500" />
+              <span>向 AI 助教追问（默认按三段式阶梯回复，支持选句蒸馏进错题本）</span>
+            </div>
+            {!isAiConfigured && (
+              <button
+                type="button"
+                onClick={onOpenAiSettings}
+                className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+              >
+                去配置 AI Key →
+              </button>
+            )}
           </div>
 
-          {chatHistory.length > 0 && (
-            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-              {chatHistory.map((turn, idx) => (
-                <div
-                  key={idx}
-                  className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${
-                    turn.role === 'user'
-                      ? 'ml-6 bg-indigo-600/10 text-slate-800 dark:text-slate-100'
-                      : 'mr-4 border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <AiMathText text={turn.content} />
-                </div>
-              ))}
+          {chatItems.length > 0 && (
+            <div className="space-y-2.5">
+              {chatItems.map((turn, idx) =>
+                turn.role === 'user' ? (
+                  <div
+                    key={idx}
+                    className="ml-6 rounded-xl bg-indigo-600/10 px-3 py-2 text-xs leading-relaxed text-slate-800 dark:text-slate-100"
+                  >
+                    <AiMathText text={turn.content} />
+                  </div>
+                ) : turn.threeTier ? (
+                  <div key={idx} className="mr-1">
+                    <ThreeTierHintCard
+                      hint={turn.threeTier}
+                      title="AI 助教追问回复 · 三段式阶梯"
+                      initialTier={1}
+                      onDistill={openDistillWithCandidates}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    key={idx}
+                    className="mr-4 space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200"
+                  >
+                    <AiMathText text={turn.content} />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openDistillWithCandidates(
+                            splitIntoDistillCandidates(turn.content, 'AI 回复'),
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 text-[10px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-200 cursor-pointer"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>蒸馏进错题本</span>
+                      </button>
+                    </div>
+                  </div>
+                ),
+              )}
             </div>
           )}
 
@@ -1069,7 +1367,7 @@ export function PracticeQuestionCard({
                   void handleFollowUp();
                 }
               }}
-              placeholder="例如：这一步为什么能换元？端点 x=1 为什么收敛？"
+              placeholder="例如：为什么这步不能直接等价无穷小代换？端点 x=-1 怎么判？"
               className="min-w-0 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:text-slate-100"
             />
             <button
@@ -1090,16 +1388,19 @@ export function PracticeQuestionCard({
       )}
 
       {/* ================================================================= */}
-      {/* MISTAKE NOTEBOOK REFLECTION PANEL                                 */}
+      {/* MISTAKE NOTEBOOK REFLECTION + DISTILLED INSIGHTS + VARIANT CTA    */}
       {/* ================================================================= */}
       {showMistakePanel && (
         <MistakeReflectionInline
-          questionId={question.id}
+          question={question}
           record={record}
           noteDraft={noteDraft}
+          variantBusy={variantBusy}
           onChangeNoteDraft={setNoteDraft}
           onToggleReasonTag={toggleReasonTag}
           onUpdateMistakeMeta={onUpdateMistakeMeta}
+          onRemoveDistilledInsight={onRemoveDistilledInsight}
+          onGenerateVariant={onGenerateVariant}
         />
       )}
 
@@ -1115,29 +1416,53 @@ export function PracticeQuestionCard({
           </button>
         </div>
       )}
+
+      <DistillModal
+        open={distillOpen}
+        candidates={distillCandidates}
+        onClose={() => setDistillOpen(false)}
+        onConfirm={handleConfirmDistill}
+      />
     </div>
   );
 }
 
 interface MistakeReflectionInlineProps {
-  questionId: string;
+  question: PracticeQuestion;
   record?: PracticeQuestionRecord;
   noteDraft: string;
+  variantBusy: boolean;
   onChangeNoteDraft: (val: string) => void;
   onToggleReasonTag: (tag: MistakeReasonTag) => void;
   onUpdateMistakeMeta: PracticeQuestionCardProps['onUpdateMistakeMeta'];
+  onRemoveDistilledInsight: (questionId: string, insightId: string) => void;
+  onGenerateVariant?: (question: PracticeQuestion, record?: PracticeQuestionRecord) => void;
 }
 
 function MistakeReflectionInline({
-  questionId,
+  question,
   record,
   noteDraft,
+  variantBusy,
   onChangeNoteDraft,
   onToggleReasonTag,
   onUpdateMistakeMeta,
+  onRemoveDistilledInsight,
+  onGenerateVariant,
 }: MistakeReflectionInlineProps) {
   const [expanded, setExpanded] = useState(true);
   const selectedTags = record?.reasonTags ?? [];
+  const insights = record?.distilledInsights ?? [];
+  const stage = getEffectiveMistakeStage(record);
+
+  const stageLabel =
+    stage === 'mastered'
+      ? '间隔复测通过 · 彻底掌握'
+      : stage === 'first_pass'
+        ? isMistakeReviewDue(record)
+          ? '已到期 · 待复测验证'
+          : '初次做对 · 冷却中'
+        : '未解决';
 
   return (
     <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-3.5">
@@ -1146,18 +1471,52 @@ function MistakeReflectionInline({
         onClick={() => setExpanded((v) => !v)}
         className="flex w-full items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-200 cursor-pointer"
       >
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex flex-wrap items-center gap-1.5">
           <Tag className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-          <span>
-            错题复盘卡（自动云同步）
-            {record?.mistakeResolved ? ' · 已攻克' : ''}
-          </span>
+          <span>错题复盘卡（{stageLabel}）</span>
+          {insights.length > 0 && (
+            <span className="rounded-full bg-amber-500/20 px-2 py-0.2 text-[10px]">
+              {insights.length} 条 AI 金句
+            </span>
+          )}
         </span>
         {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </button>
 
       {expanded && (
         <div className="mt-2.5 space-y-2.5">
+          {/* Distilled AI Insights */}
+          {insights.length > 0 && (
+            <div className="space-y-1.5 rounded-xl border border-amber-500/25 bg-[var(--bg-surface)] p-2.5">
+              <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                ✨ 从 AI 追问中蒸馏的顿悟金句
+              </p>
+              {insights.map((ins) => (
+                <div
+                  key={ins.id}
+                  className="flex items-start justify-between gap-2 rounded-lg bg-amber-500/[0.07] px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200"
+                >
+                  <div className="min-w-0 flex-1">
+                    {ins.tierLabel && (
+                      <span className="mr-1.5 rounded bg-indigo-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+                        {ins.tierLabel}
+                      </span>
+                    )}
+                    <AiMathText text={ins.text} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveDistilledInsight(question.id, ins.id)}
+                    title="移除该金句"
+                    className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
               错因标记：
@@ -1187,38 +1546,58 @@ function MistakeReflectionInline({
             value={noteDraft}
             onChange={(e) => {
               onChangeNoteDraft(e.target.value);
-              onUpdateMistakeMeta(questionId, { note: e.target.value });
+              onUpdateMistakeMeta(question.id, { note: e.target.value });
             }}
-            placeholder="记一句下次绝对不再踩坑的提醒（如：端点 x=-1 处变成交错调和级数收敛，别漏闭括号）…"
+            placeholder="记一句下次绝对不再踩坑的提醒（或从上方 AI 追问里一键蒸馏金句）…"
             className="w-full resize-y rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs text-slate-800 outline-none focus:border-amber-500 dark:text-slate-100"
           />
 
-          <div className="flex flex-wrap items-center justify-end gap-2 text-[11px]">
-            {record?.inMistakeBook && !record.mistakeResolved && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            {onGenerateVariant ? (
               <button
                 type="button"
-                onClick={() =>
-                  onUpdateMistakeMeta(questionId, { mistakeResolved: true })
-                }
-                className="rounded-lg bg-emerald-600/15 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-600/25 dark:text-emerald-300 cursor-pointer"
+                disabled={variantBusy}
+                onClick={() => onGenerateVariant(question, record)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white shadow-2xs transition hover:bg-indigo-500 disabled:opacity-50 cursor-pointer"
               >
-                标记为已攻克
+                {variantBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Wand2 className="h-3.5 w-3.5" />
+                )}
+                <span>{variantBusy ? 'AI 生成变式题中…' : 'AI 一键生成同类变式题'}</span>
               </button>
+            ) : (
+              <span />
             )}
-            {record?.inMistakeBook && (
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateMistakeMeta(questionId, {
-                    inMistakeBook: false,
-                    mistakeResolved: false,
-                  })
-                }
-                className="rounded-lg px-2 py-1 font-medium text-slate-500 hover:bg-rose-500/10 hover:text-rose-600 dark:text-slate-400 cursor-pointer"
-              >
-                移出错题本
-              </button>
-            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {record?.inMistakeBook && stage !== 'mastered' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateMistakeMeta(question.id, { mistakeStage: 'mastered' })
+                  }
+                  className="rounded-lg bg-emerald-600/15 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-600/25 dark:text-emerald-300 cursor-pointer"
+                >
+                  手动标记已掌握
+                </button>
+              )}
+              {record?.inMistakeBook && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateMistakeMeta(question.id, {
+                      inMistakeBook: false,
+                      mistakeStage: 'pending',
+                    })
+                  }
+                  className="rounded-lg px-2 py-1 font-medium text-slate-500 hover:bg-rose-500/10 hover:text-rose-600 dark:text-slate-400 cursor-pointer"
+                >
+                  移出错题本
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

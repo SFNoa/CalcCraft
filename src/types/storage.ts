@@ -1,4 +1,8 @@
-import type { PracticeQuestionRecord } from './practice';
+import type {
+  MistakeReviewIntervalHours,
+  PracticeQuestion,
+  PracticeQuestionRecord,
+} from './practice';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -65,6 +69,10 @@ export interface CalcCraftStorage {
   };
   practice: {
     records: Record<string, PracticeQuestionRecord>;
+    /** Persisted AI-generated / variant questions (saved on wrong or manual bookmark) */
+    savedAiQuestions: PracticeQuestion[];
+    /** Preferred spaced review cooldown interval in hours (default 24) */
+    reviewIntervalHours: MistakeReviewIntervalHours;
   };
 }
 

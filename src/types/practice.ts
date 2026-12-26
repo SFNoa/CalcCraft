@@ -10,6 +10,38 @@ export type MistakeReasonTag = 'formula' | 'calc' | 'idea' | 'condition';
 
 export type PracticeLastStatus = 'unattempted' | 'correct' | 'partial' | 'wrong';
 
+/**
+ * 3-stage Mistake Notebook mastery lifecycle:
+ * - `pending`: 未解决（刚错 / 复测又错）
+ * - `first_pass`: 初次做对（进入间隔冷却，到期后高亮待复测）
+ * - `mastered`: 间隔后复测通过（彻底攻克）
+ */
+export type MistakeMasteryStage = 'pending' | 'first_pass' | 'mastered';
+
+export type MistakeReviewIntervalHours = 12 | 24 | 72;
+
+export const MISTAKE_REVIEW_INTERVAL_OPTIONS: readonly {
+  hours: MistakeReviewIntervalHours;
+  label: string;
+}[] = [
+  { hours: 12, label: '12 小时后复测' },
+  { hours: 24, label: '24 小时后复测' },
+  { hours: 72, label: '72 小时后复测' },
+] as const;
+
+export interface DistilledInsight {
+  id: string;
+  text: string;
+  createdAt: number;
+  tierLabel?: string;
+}
+
+export interface ThreeTierHint {
+  tier1Idea: string;
+  tier2KeySteps: string;
+  tier3FullAndCause: string;
+}
+
 export interface PracticeSectionMeta {
   id: string;
   label: string;
@@ -134,6 +166,12 @@ export interface PracticeQuestionBase {
   /** Linked exam trick IDs from src/data/examTricks.ts (tk-*) */
   relatedTrickIds: readonly string[];
   tags: readonly string[];
+  /** Optional metadata for AI-generated & variant questions */
+  isAiGenerated?: boolean;
+  aiSource?: 'topic' | 'targeted' | 'variant';
+  variantOfId?: string;
+  variantOfTitle?: string;
+  createdAt?: number;
 }
 
 export interface PracticeChoiceQuestion extends PracticeQuestionBase {
@@ -177,13 +215,43 @@ export interface PracticeQuestionRecord {
   lastAnswerText?: string;
   lastFeedback?: string;
   inMistakeBook: boolean;
-  /** true = mastered/archived in mistake notebook; false = active pending mistake */
+  /** Derived backward-compatible flag: true when mistakeStage === 'mastered' */
   mistakeResolved: boolean;
+  /** 3-stage mastery flow: pending -> first_pass -> mastered */
+  mistakeStage?: MistakeMasteryStage;
+  firstPassedAt?: number;
+  reviewDueAt?: number;
+  masteredAt?: number;
   mistakeCount: number;
   manualBookmarked?: boolean;
   reasonTags: MistakeReasonTag[];
   note: string;
+  /** Distilled enlightening quotes picked by the learner from AI tutor chats */
+  distilledInsights?: DistilledInsight[];
   updatedAt: number;
+}
+
+export function getEffectiveMistakeStage(
+  record: PracticeQuestionRecord | undefined,
+): MistakeMasteryStage {
+  if (!record) return 'pending';
+  if (
+    record.mistakeStage === 'pending' ||
+    record.mistakeStage === 'first_pass' ||
+    record.mistakeStage === 'mastered'
+  ) {
+    return record.mistakeStage;
+  }
+  return record.mistakeResolved ? 'mastered' : 'pending';
+}
+
+export function isMistakeReviewDue(
+  record: PracticeQuestionRecord | undefined,
+  now = Date.now(),
+): boolean {
+  if (!record || !record.inMistakeBook) return false;
+  if (getEffectiveMistakeStage(record) !== 'first_pass') return false;
+  return (record.reviewDueAt ?? 0) <= now;
 }
 
 export function getPracticeChapterMeta(id: PracticeChapterId): PracticeChapterMeta {
