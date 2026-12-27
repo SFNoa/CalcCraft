@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2, RefreshCw, X } from 'lucide-react';
 import { AppShell } from './components/common/AppShell';
 import { SyncModal } from './components/common/SyncModal';
 import { DrillView } from './components/drill/DrillView';
@@ -33,6 +33,22 @@ export default function App() {
   const [practiceSubTab, setPracticeSubTab] = useState<PracticeSubTab>('bank');
   const [examSubTab, setExamSubTab] = useState<ExamSubTab>('bank');
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+  const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+      return;
+    }
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'CALCCRAFT_SW_UPDATED') {
+        setSwUpdateAvailable(true);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, []);
 
   const {
     storage,
@@ -223,8 +239,35 @@ export default function App() {
       examMaxTotalScore={examMaxTotalScore}
       mockAttemptCount={storage.exam.mockHistory.length}
       syncStatus={cloudSync.status}
+      syncHasPending={cloudSync.hasPendingChanges}
       onOpenSyncModal={() => setIsSyncModalOpen(true)}
     >
+      {swUpdateAvailable && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200">
+          <div className="flex items-center gap-2">
+            <RefreshCw className="h-3.5 w-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+            <span>后台已静默缓存新版 CalcCraft，刷新即可体验最新更新（本地进度不受影响）。</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 cursor-pointer"
+            >
+              立即刷新
+            </button>
+            <button
+              type="button"
+              onClick={() => setSwUpdateAvailable(false)}
+              aria-label="稍后刷新"
+              className="rounded-lg p-1 hover:bg-indigo-500/20 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {cloudSync.pairingNotice && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
           <div className="flex items-center gap-2">
@@ -317,6 +360,8 @@ export default function App() {
         syncKey={cloudSync.syncKey}
         isEnabled={cloudSync.isEnabled}
         status={cloudSync.status}
+        hasPendingChanges={cloudSync.hasPendingChanges}
+        nextRetryAt={cloudSync.nextRetryAt}
         lastSyncedAt={cloudSync.lastSyncedAt}
         lastRevision={cloudSync.lastRevision}
         errorMessage={cloudSync.errorMessage}

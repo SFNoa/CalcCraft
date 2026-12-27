@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CalcCraftStorage } from '../types/storage';
 import {
   SYNC_CONFIG_STORAGE_KEY,
@@ -27,12 +27,41 @@ import type { CustomFormulaRecord } from './useCustomFormulas';
 const SYNC_API_PATH = '/api/sync';
 const PUSH_DEBOUNCE_MS = 1600;
 const FOCUS_PULL_MIN_INTERVAL_MS = 15_000;
+const SYNC_REQUEST_TIMEOUT_MS = 8_000;
+const RETRY_BACKOFF_STEPS_MS = [20_000, 40_000, 60_000, 120_000] as const;
+
+class SyncTimeoutError extends Error {
+  constructor() {
+    super('SYNC_REQUEST_TIMEOUT');
+    this.name = 'SyncTimeoutError';
+  }
+}
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  timeoutMs = SYNC_REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new SyncTimeoutError();
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 function createDefaultSyncConfig(): SyncConfig {
   return {
     syncKey: '',
     lastSyncedAt: null,
     lastRevision: 0,
+    lastSyncedFingerprint: null,
     meta: createEmptySyncMeta(),
   };
 }
@@ -61,11 +90,17 @@ function loadSyncConfig(): SyncConfig {
       parsed.lastRevision >= 0
         ? parsed.lastRevision
         : 0;
+    const lastSyncedFingerprint =
+      typeof parsed.lastSyncedFingerprint === 'string' &&
+      parsed.lastSyncedFingerprint.length > 0
+        ? parsed.lastSyncedFingerprint
+        : null;
 
     return {
       syncKey,
       lastSyncedAt,
       lastRevision,
+      lastSyncedFingerprint,
       meta: sanitizeSyncMeta(parsed.meta),
     };
   } catch {
@@ -153,6 +188,7 @@ export function useCloudSync({
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pairingNotice, setPairingNotice] = useState<string | null>(null);
+  const [nextRetryAt, setNextRetryAt] = useState<number | null>(null);
 
   const configRef = useRef<SyncConfig>(config);
   const storageRef = useRef<CalcCraftStorage>(storage);
@@ -161,13 +197,42 @@ export function useCloudSync({
 
   const inFlightRef = useRef(false);
   const pendingModeRef = useRef<'push' | 'pull' | null>(null);
-  const lastSyncedFingerprintRef = useRef<string | null>(null);
+  const lastSyncedFingerprintRef = useRef<string | null>(
+    config.lastSyncedFingerprint ?? null,
+  );
   const lastFocusPullAtRef = useRef<number>(0);
+  const retryAttemptRef = useRef<number>(0);
+  const retryTimerRef = useRef<number | null>(null);
 
   configRef.current = config;
   storageRef.current = storage;
   customRecordsRef.current = customRecords;
   onApplyRemoteRef.current = onApplyRemote;
+
+  const currentFingerprint = useMemo(
+    () =>
+      computeSyncFingerprint({
+        schemaVersion: 1,
+        state: storage,
+        customCards: customRecords,
+        meta: config.meta,
+      }),
+    [storage, customRecords, config.meta],
+  );
+
+  const hasPendingChanges = Boolean(
+    config.syncKey &&
+      (!config.lastSyncedFingerprint ||
+        config.lastSyncedFingerprint !== currentFingerprint),
+  );
+
+  const clearScheduledRetry = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+    setNextRetryAt(null);
+  }, []);
 
   useEffect(() => {
     saveSyncConfig(config);
@@ -209,7 +274,7 @@ export function useCloudSync({
       let changedLocal = false;
 
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const res = await fetch(SYNC_API_PATH, {
+        const res = await fetchWithTimeout(SYNC_API_PATH, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
@@ -276,7 +341,9 @@ export function useCloudSync({
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setStatus('offline');
-        setErrorMessage(null);
+        setErrorMessage(
+          '当前处于离线模式，所有刷题进度与错题记录均保存在本机，重新联网后将自动同步。',
+        );
         return { ok: false, error: '当前处于离线状态，联网后将自动同步。' };
       }
 
@@ -286,6 +353,7 @@ export function useCloudSync({
         return { ok: true };
       }
 
+      clearScheduledRetry();
       inFlightRef.current = true;
       setStatus('syncing');
       setErrorMessage(null);
@@ -296,6 +364,7 @@ export function useCloudSync({
 
         if (mode === 'push' && configRef.current.lastRevision > 0) {
           if (lastSyncedFingerprintRef.current === localFp) {
+            retryAttemptRef.current = 0;
             setStatus('synced');
             return { ok: true };
           }
@@ -308,6 +377,7 @@ export function useCloudSync({
 
           const finalFp = computeSyncFingerprint(pushed.payload);
           lastSyncedFingerprintRef.current = finalFp;
+          retryAttemptRef.current = 0;
 
           if (pushed.changedLocal) {
             onApplyRemoteRef.current(
@@ -322,6 +392,7 @@ export function useCloudSync({
               syncKey: activeKey,
               lastRevision: pushed.revision,
               lastSyncedAt: pushed.updatedAt,
+              lastSyncedFingerprint: finalFp,
               meta: pushed.payload.meta,
             };
             configRef.current = next;
@@ -331,8 +402,8 @@ export function useCloudSync({
           return { ok: true };
         }
 
-        // Pull-first flow (startup, focus/visibility, manual sync, or new pairing)
-        const getRes = await fetch(SYNC_API_PATH, {
+        // Pull-first flow (startup, focus/visibility, online reconnect, manual sync, or new pairing)
+        const getRes = await fetchWithTimeout(SYNC_API_PATH, {
           method: 'GET',
           headers: { 'X-Sync-Key': activeKey },
         });
@@ -355,6 +426,7 @@ export function useCloudSync({
           const pushed = await pushWithConflictRetry(activeKey, localPayload, 0);
           const finalFp = computeSyncFingerprint(pushed.payload);
           lastSyncedFingerprintRef.current = finalFp;
+          retryAttemptRef.current = 0;
 
           if (pushed.changedLocal) {
             onApplyRemoteRef.current(
@@ -369,6 +441,7 @@ export function useCloudSync({
               syncKey: activeKey,
               lastRevision: pushed.revision,
               lastSyncedAt: pushed.updatedAt,
+              lastSyncedFingerprint: finalFp,
               meta: pushed.payload.meta,
             };
             configRef.current = next;
@@ -405,6 +478,7 @@ export function useCloudSync({
           );
           const finalFp = computeSyncFingerprint(pushed.payload);
           lastSyncedFingerprintRef.current = finalFp;
+          retryAttemptRef.current = 0;
 
           if (pushed.changedLocal) {
             onApplyRemoteRef.current(
@@ -419,6 +493,7 @@ export function useCloudSync({
               syncKey: activeKey,
               lastRevision: pushed.revision,
               lastSyncedAt: pushed.updatedAt,
+              lastSyncedFingerprint: finalFp,
               meta: pushed.payload.meta,
             };
             configRef.current = next;
@@ -426,6 +501,7 @@ export function useCloudSync({
           });
         } else {
           lastSyncedFingerprintRef.current = mergedFp;
+          retryAttemptRef.current = 0;
           const syncedAt = Date.now();
           setConfig((prev) => {
             const next: SyncConfig = {
@@ -433,6 +509,7 @@ export function useCloudSync({
               syncKey: activeKey,
               lastRevision: remoteRevision,
               lastSyncedAt: syncedAt,
+              lastSyncedFingerprint: mergedFp,
               meta: merged.meta,
             };
             configRef.current = next;
@@ -444,10 +521,12 @@ export function useCloudSync({
         return { ok: true };
       } catch (err) {
         const isNetworkError =
+          err instanceof SyncTimeoutError ||
           err instanceof TypeError ||
+          (err instanceof DOMException && err.name === 'AbortError') ||
           (typeof navigator !== 'undefined' && !navigator.onLine);
         const msg = isNetworkError
-          ? '暂时无法连接云端，进度已安全保存在本地，联网后将自动同步。'
+          ? '暂未连上同步服务器，所有学习进度已安全保存在本机；重新连上服务器后将自动合并同步。'
           : err instanceof Error
             ? err.message
             : '云同步失败，请稍后重试。';
@@ -463,7 +542,7 @@ export function useCloudSync({
         }
       }
     },
-    [buildLocalPayload, pushWithConflictRetry],
+    [buildLocalPayload, clearScheduledRetry, pushWithConflictRetry],
   );
 
   // Check for QR pairing token in URL on initial mount, else run startup pull if already bound
@@ -493,16 +572,19 @@ export function useCloudSync({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Debounced auto-push whenever local state, custom cards, or sync tombstones change
+  // Debounced auto-push whenever local state, custom cards, or sync tombstones change.
+  // When offline or previously failed, skip spamming push on every click and let reconnect/backoff pull+merge handle it.
   useEffect(() => {
     if (!config.syncKey) return;
-    const currentFp = computeSyncFingerprint({
-      schemaVersion: 1,
-      state: storage,
-      customCards: customRecords,
-      meta: config.meta,
-    });
-    if (lastSyncedFingerprintRef.current === currentFp) {
+    if (lastSyncedFingerprintRef.current === currentFingerprint) {
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setStatus('offline');
+      return;
+    }
+    if (status === 'offline') {
+      // Already in offline backoff mode — keep progress safely local until background retry or focus/online fires
       return;
     }
 
@@ -511,40 +593,93 @@ export function useCloudSync({
     }, PUSH_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timer);
-  }, [config.syncKey, config.meta, storage, customRecords, runSync]);
+  }, [config.syncKey, currentFingerprint, status, runSync]);
 
-  // Auto-pull when switching back to the tab/app or when coming back online
+  // Background exponential-backoff reconnect when offline (handles switching networks/proxies without an OS `online` event)
+  useEffect(() => {
+    if (!config.syncKey || status !== 'offline') {
+      clearScheduledRetry();
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      clearScheduledRetry();
+      return;
+    }
+
+    const stepIdx = Math.min(
+      retryAttemptRef.current,
+      RETRY_BACKOFF_STEPS_MS.length - 1,
+    );
+    const delayMs = RETRY_BACKOFF_STEPS_MS[stepIdx];
+    const targetAt = Date.now() + delayMs;
+    setNextRetryAt(targetAt);
+
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = null;
+      setNextRetryAt(null);
+      if (
+        !configRef.current.syncKey ||
+        document.visibilityState !== 'visible' ||
+        (typeof navigator !== 'undefined' && !navigator.onLine)
+      ) {
+        return;
+      }
+      retryAttemptRef.current = Math.min(
+        retryAttemptRef.current + 1,
+        RETRY_BACKOFF_STEPS_MS.length - 1,
+      );
+      void runSync('pull');
+    }, delayMs);
+
+    return () => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, [config.syncKey, status, clearScheduledRetry, runSync]);
+
+  // Auto-pull when switching back to the tab/window or when coming back online
   useEffect(() => {
     if (!config.syncKey) return;
 
     const handleResume = () => {
       if (document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       const now = Date.now();
       if (now - lastFocusPullAtRef.current < FOCUS_PULL_MIN_INTERVAL_MS) {
         return;
       }
       lastFocusPullAtRef.current = now;
+      retryAttemptRef.current = 0;
       void runSync('pull');
     };
 
     const handleOnline = () => {
       lastFocusPullAtRef.current = Date.now();
+      retryAttemptRef.current = 0;
       void runSync('pull');
     };
 
     const handleOffline = () => {
+      clearScheduledRetry();
       setStatus('offline');
+      setErrorMessage(
+        '当前处于离线模式，所有刷题进度与错题记录均保存在本机，重新联网后将自动同步。',
+      );
     };
 
     document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
       document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [config.syncKey, runSync]);
+  }, [config.syncKey, clearScheduledRetry, runSync]);
 
   const enableNewSync = useCallback(async (): Promise<string> => {
     const freshKey = generateSyncKey();
@@ -553,10 +688,12 @@ export function useCloudSync({
       syncKey: freshKey,
       lastRevision: 0,
       lastSyncedAt: null,
+      lastSyncedFingerprint: null,
     };
     configRef.current = next;
     setConfig(next);
     lastSyncedFingerprintRef.current = null;
+    retryAttemptRef.current = 0;
     setErrorMessage(null);
     await runSync('pull', freshKey);
     return freshKey;
@@ -576,10 +713,12 @@ export function useCloudSync({
         syncKey: normalized,
         lastRevision: 0,
         lastSyncedAt: null,
+        lastSyncedFingerprint: null,
       };
       configRef.current = next;
       setConfig(next);
       lastSyncedFingerprintRef.current = null;
+      retryAttemptRef.current = 0;
       setErrorMessage(null);
       return runSync('pull', normalized);
     },
@@ -587,19 +726,22 @@ export function useCloudSync({
   );
 
   const unbindLocal = useCallback(() => {
+    clearScheduledRetry();
     const next: SyncConfig = {
       syncKey: '',
       lastSyncedAt: null,
       lastRevision: 0,
+      lastSyncedFingerprint: null,
       meta: configRef.current.meta,
     };
     configRef.current = next;
     setConfig(next);
     lastSyncedFingerprintRef.current = null;
+    retryAttemptRef.current = 0;
     setStatus('disabled');
     setErrorMessage(null);
     setPairingNotice(null);
-  }, []);
+  }, [clearScheduledRetry]);
 
   const deleteCloudAndUnbind = useCallback(async (): Promise<{
     ok: boolean;
@@ -612,7 +754,7 @@ export function useCloudSync({
     }
 
     try {
-      const res = await fetch(SYNC_API_PATH, {
+      const res = await fetchWithTimeout(SYNC_API_PATH, {
         method: 'DELETE',
         headers: { 'X-Sync-Key': activeKey },
       });
@@ -629,6 +771,7 @@ export function useCloudSync({
 
   const syncNow = useCallback(async (): Promise<boolean> => {
     lastFocusPullAtRef.current = Date.now();
+    retryAttemptRef.current = 0;
     const res = await runSync('pull');
     return res.ok;
   }, [runSync]);
@@ -730,6 +873,8 @@ export function useCloudSync({
     lastSyncedAt: config.lastSyncedAt,
     lastRevision: config.lastRevision,
     status,
+    hasPendingChanges,
+    nextRetryAt,
     errorMessage,
     pairingNotice,
     dismissPairingNotice,

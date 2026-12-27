@@ -30,6 +30,8 @@ interface SyncModalProps {
   syncKey: string;
   isEnabled: boolean;
   status: SyncStatus;
+  hasPendingChanges?: boolean;
+  nextRetryAt?: number | null;
   lastSyncedAt: number | null;
   lastRevision: number;
   errorMessage: string | null;
@@ -65,6 +67,8 @@ export function SyncModal({
   syncKey,
   isEnabled,
   status,
+  hasPendingChanges = false,
+  nextRetryAt = null,
   lastSyncedAt,
   lastRevision,
   errorMessage,
@@ -268,7 +272,9 @@ export function SyncModal({
         return {
           badge:
             'bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300',
-          label: '离线 / 待联网自动补传',
+          label: hasPendingChanges
+            ? '离线模式 · 本地有待同步改动'
+            : '离线模式 · 本地进度已保存',
           icon: <CloudOff className="h-3.5 w-3.5" />,
         };
       case 'error':
@@ -387,9 +393,19 @@ export function SyncModal({
               </div>
 
               {errorMessage && (
-                <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{errorMessage}</span>
+                <div className="space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{errorMessage}</span>
+                  </div>
+                  {status === 'offline' && (
+                    <p className="pl-6 text-[11px] leading-relaxed text-amber-700/90 dark:text-amber-300/90">
+                      离线期间全站题库、错题本、沙盒及国内直连 AI 助教均可正常使用；
+                      {nextRetryAt
+                        ? '后台将在网络/代理恢复后自动重连合并（切回本页或点右上角「立即同步」亦可即时重试）。'
+                        : '重新联网后将自动合并同步。'}
+                    </p>
+                  )}
                 </div>
               )}
 

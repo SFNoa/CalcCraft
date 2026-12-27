@@ -141,6 +141,7 @@ interface AppShellProps {
   examMaxTotalScore?: number;
   mockAttemptCount?: number;
   syncStatus?: SyncStatus;
+  syncHasPending?: boolean;
   onOpenSyncModal?: () => void;
   children: ReactNode;
 }
@@ -172,6 +173,7 @@ export function AppShell({
   examMaxTotalScore = 100,
   mockAttemptCount = 0,
   syncStatus = 'disabled',
+  syncHasPending = false,
   onOpenSyncModal,
   children,
 }: AppShellProps) {
@@ -181,7 +183,9 @@ export function AppShell({
       : syncStatus === 'syncing'
         ? '正在同步云端…'
         : syncStatus === 'offline'
-          ? '云同步 · 离线待补传'
+          ? syncHasPending
+            ? '离线模式 · 有未上传进度'
+            : '离线模式 · 本地已保存'
           : syncStatus === 'error'
             ? '云同步异常 · 点击查看'
             : '开启多端云同步 / 备份';

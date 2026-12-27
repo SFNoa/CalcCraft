@@ -22,6 +22,7 @@ export interface SyncConfig {
   syncKey: string;
   lastSyncedAt: number | null;
   lastRevision: number;
+  lastSyncedFingerprint?: string | null;
   meta: SyncMeta;
 }
 

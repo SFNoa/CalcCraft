@@ -62,7 +62,7 @@ math_learn/
 │   └── calccraft.ico                  # Nano Banana 定制 5 档分辨率 Windows 图标
 ├── public/
 │   ├── manifest.webmanifest           # PWA 应用清单（独立全屏启动 + 图标集）
-│   ├── sw.js                          # 生产环境 Service Worker（HTML Network-First、静态资源/字体 Cache-First、严格绕过 /api/*）
+│   ├── sw.js                          # 生产环境 Service Worker（离线优先 Cache-First 秒开 + 原子后台更新 + 超时回退、严格绕过 /api/*）
 │   ├── favicon.png                    # 64x64 透明圆角浏览器图标
 │   ├── icon-512.png                   # 512x512 高清透明圆角图标
 │   └── apple-touch-icon.png           # 180x180 手机「添加到主屏幕」图标
@@ -103,7 +103,7 @@ math_learn/
     │   ├── useAppStorage.ts           # calccraft_state_v1 统一持久化（含 practice 错题与笔记）、边界清洗与云端替换
     │   ├── useAiConfig.ts             # calccraft_ai_config_v1 BYOK 配置持久化（含视觉模型，纯本地绝不上传）
     │   ├── useCustomFormulas.ts       # calccraft_custom_cards_v1 自定义卡片持久化与公式/技巧自动分流
-    │   ├── useCloudSync.ts            # 多端自动同步（防抖上传、切回前台拉取、409 自动合并重试、#sync 扫码配对与 JSON 导入导出）
+    │   ├── useCloudSync.ts            # 多端自动同步（8s 超时降级离线、持久化待同步指纹、退避自动重连合并、切回前台/聚焦拉取、409 重试、扫码配对与 JSON 导入导出）
     │   └── useCanvasSize.ts           # ResizeObserver + devicePixelRatio 高清适配 Hook
     │
     ├── utils/
@@ -286,4 +286,4 @@ export interface FormulaItem {
   - **并发防覆盖**：`PUT /api/sync` 采用 `expectedRevision` 乐观并发控制与单库 512 KB 流式读取上限；若另一设备先行更新，返回 `409 Conflict` 与最新远端数据，客户端自动通过 `syncMerge.ts` 确定性合并后重试。
   - **无损深合并（`syncMerge.ts`）**：保留各设备本地深浅色主题；公式/技巧熟练度按更高尝试次数与更新时间合并；母题取最小踩坑数、真题取最高分、模拟卷按 `id` 去重排序；借助 `drillResetAt` / `trickResetAt` 与 `deletedCustomIds` 墓碑避免已重置或已删除项复活。
   - **扫码配对与纯净分享**：`SyncModal` 生成 `#sync=<key>` 配对二维码，手机扫码进入页面后立即通过 `history.replaceState` 清除 URL 凭证并自动拉取合并；另提供一键复制纯净分享链接与离线 JSON 导出/导入兜底。
-- **PWA 离线体验**：`public/manifest.webmanifest` + 生产环境 `public/sw.js`（HTML 采用 Network-First 保证发版即更新，`/assets/*` 与 KaTeX 字体采用 Cache-First 保障无网秒开，严格绕过 `/api/*`）。
+- **PWA 真离线秒开与弱网韧性**：`public/manifest.webmanifest` + 生产环境 `public/sw.js`（`calccraft-pwa-v5`）：安装阶段原子预缓存 `index.html` 及其引用的核心 JS/CSS；页面导航采用 **Cache-First 秒开 + 后台 4.5s 超时原子更新**（先缓存完新版 JS/CSS 再替换 HTML，避免弱网/被墙卡顿白屏或半残更新），`/assets/*` 与 KaTeX 字体严格 Cache-First，`/api/*` 严格透传；云同步端配备 8s 超时降级离线、持久化 `lastSyncedFingerprint` 待传检测、窗口聚焦/重连/退避后台自动合并补同步，确保无网或连不上同步服务器时全站题库与国内直连 AI 助教照常秒开使用。
