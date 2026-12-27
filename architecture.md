@@ -25,7 +25,7 @@
 ### 2.1 三大同级顶层空间（`AppWorkspace = 'lab' | 'practice' | 'exam'`）
 
 - **直觉实验室（`lab` · 打基础、建直觉）**
-  1. **公式条件反射道场（`drill`）**：50 条纯基础公式（4 大分类）+ 用户自定义公式卡片，支持四选一、闪卡、熟练度矩阵。
+  1. **公式条件反射道场（`drill`）**：64 张核心卡片（50 条纯基础公式 + 14 张「条件反射与考场排雷」专卡，共 5 大分类，附易错禁区红牌警示）+ 用户自定义公式卡片，接入轻量 **SM-2 间隔重复调度**、四选一、闪卡与熟练度矩阵。
   2. **解题触发器（`trigger`）**：顶部双标签切换——
      - **母题多步拆解（8 题）**：多步交互决策 + 实时推导日志 + 单题共享上下文 AI 判题与追问。
      - **秒杀技巧库（15 招 + 自定义技巧）**：4 大专题图鉴速览（支持遮盖答案自测）+ 互动速练（四选一 / 闪卡 / AI 自由口述）。
@@ -85,7 +85,8 @@ math_learn/
     │   └── ai.ts                      # AiProviderPresetId, AiConfig(含独立识图视觉模型配置), EffectiveVisionConfig, AiJudgeResult
     │
     ├── data/                          # 静态结构化教学内容（全部 LaTeX 使用 String.raw，零 ** / $ 泄漏）
-    │   ├── formulas.ts                # 50 条纯基础公式（常用求导14 + 等价无穷小12 + 麦克劳林9 + 基础积分15）
+    │   ├── formulas.ts                # 64 张核心公式与条件排雷卡（求导14 + 等价无穷小12 + 麦克劳林9 + 基础积分15 + 条件排雷14）
+    │   ├── reflexPitfallCards.ts      # 14 张「条件反射与考场找茬」专卡（rp-*）及 23 条高频公式易错禁区红牌表
     │   ├── examTricks.ts              # 15 条做题秒杀技巧（极限与连续4 + 导数与微分3 + 中值定理2 + 积分技巧6）
     │   ├── triggerProblems.ts         # 8 道高频母题（24 步拆解）
     │   ├── finalExamProblems.ts       # 10 道真实高校期末大题（满卷 100 分，30 步拆解）+ 4 套模拟小卷抽题引擎
@@ -108,7 +109,7 @@ math_learn/
     │
     ├── utils/
     │   ├── deviceProfile.ts           # User-Agent Client Hints / UA / 触控视口综合判定逻辑
-    │   ├── weightedPicker.ts          # 平衡权重抽题（上限 3.0、3 题滚动冷却、未练优先、独立薄弱判定）
+    │   ├── weightedPicker.ts          # 轻量 SM-2 间隔重复引擎（到期优先/未学次之/自由全池、5m/6h/12h/1.5d/4d+ 动态排期、3 题滚动冷却）
     │   ├── mathSnippets.ts            # IDE 数学补全词典（50+ 中/英/拼音片段）、Tab 槽位展开与大括号范围提示
     │   ├── mathEquivalence.ts         # 本地离线数学等价判分引擎（安全递归下降 AST、多点采样、+C 检测与区间规范化）
     │   ├── sentenceDistill.ts         # LaTeX 公式保护分句器（将 AI 回复与三阶提示拆为可勾选金句，不截断公式）
@@ -138,7 +139,7 @@ math_learn/
         │   ├── AiGeneratorModal.tsx   # AI 自主命题工坊弹窗（指定教材专题 / 跨区错题靶向命题，默认注入已有题库防重复清单，1~3 题）
         │   ├── MathIdeEditor.tsx      # 自研 IDE 数学编辑器（中/英/拼音补全弹窗、Tab 槽位跳转、范围提示与实时 KaTeX 预览）
         │   ├── HandwritingUploader.tsx # 手机拍照/选图/Ctrl+V 截图上传、Canvas 压缩、一键 AI 批改与 OCR 转入编辑器
-        │   └── MistakeNotebook.tsx    # 专属错题本（未解决→初次做对→间隔复测通过三阶段流转、12/24/72h 冷却、金句展示与一键同类变式）
+        │   └── MistakeNotebook.tsx    # 专属错题本（死因分布与薄弱章节诊断面板、三阶段流转、12/24/72h 冷却、金句展示与一键同类变式）
         │
         ├── drill/                     # 直觉实验室 · 公式道场
         │   ├── DrillView.tsx          # 4 分类筛选、四选一/闪卡切换、Combo 与覆盖度仪表盘
@@ -237,9 +238,10 @@ export interface FormulaItem {
 
 ## 5. 平衡加权抽题与状态防闪烁设计
 
-- **平衡权重模型（`weightedPicker.ts`）**：
-  - `DEFAULT_WEIGHT = 1.0`，`MIN_WEIGHT = 0.35`，`MAX_WEIGHT = 3.0`（防止单道错题权重失控刷不完题库）。
-  - `isWeakFormula` 严格判定为 `weight >= 1.5 || wrongStreak > 0`（首次答对不会误进薄弱池）；答错权重升至 `[1.8, 3.0]`，答对 1 次即可衰减出薄弱池。
+- **轻量 SM-2 间隔重复与平衡权重模型（`weightedPicker.ts`）**：
+  - `FormulaProgress` 向后兼容扩展 `nextReviewAt`、`intervalHours`、`easeFactor`、`reps`（同步进入 D1 云端与 JSON 备份）。
+  - 闪卡三档反馈按遗忘曲线动态排期并在按钮上实时预览下次回访间隔：`忘光`（~5 分钟，重置连击）、`犹豫`（~6 小时）、`秒杀`（`12h → 1.5d → 4d → 10d → ...`，上限 30 天）。
+  - 队列默认按「**已到期复习卡（按超期时长与难度加权）→ 未学新卡 → 今日清空庆祝态**」调度，并支持一键切回「自由全池加练」；保持 `DEFAULT_WEIGHT = 1.0`、`MAX_WEIGHT = 3.0` 与 3 题滚动冷却防止错题死循环。
   - **未练优先曝光（`2.2`）+ 3 题滚动冷却（`recentIdsRef`）**：保证新题快速全覆盖、错题间隔 3 题后再强化回访。
   - **熟练度曲线**：答对 `+25%`（`>= 75%` 计为已掌握），答错 `-15%`（不直接清零）。
 - **组件状态隔离**：父组件每轮为 `<QuizCard />`、`<FlashcardDeck />`、`<TrickAiCard />` 传入递增 `key`，选项洗牌在 `useState` 惰性初始化，配合 `answeredRef` 同步防连击锁，彻底杜绝切题瞬间的红色闪烁与 React StrictMode 双洗牌。

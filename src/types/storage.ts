@@ -21,6 +21,11 @@ export interface FormulaProgress {
   mastery: number;
   weight: number;
   lastReviewedAt: number;
+  /** Lightweight SM-2 spaced repetition scheduling fields (optional for backward compatibility) */
+  nextReviewAt?: number;
+  intervalHours?: number;
+  easeFactor?: number;
+  reps?: number;
 }
 
 export interface TriggerRecord {

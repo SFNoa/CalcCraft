@@ -2,7 +2,8 @@ export type CoreFormulaCategory =
   | 'trig_deriv'
   | 'equiv_inf'
   | 'maclaurin'
-  | 'basic_integ';
+  | 'basic_integ'
+  | 'reflex_pitfall';
 
 export type FormulaCategory = CoreFormulaCategory | 'exam_tricks';
 
@@ -46,6 +47,10 @@ export interface FormulaItem {
   conditionTex?: string;
   mnemonicFormulaTex?: string;
   mnemonic: readonly RichTextSegment[];
+  /** Explicit exam trap / misuse prohibition shown as a red warning block on card back */
+  pitfall?: readonly RichTextSegment[];
+  /** Distinguishes pure formula recall vs. trigger reflex vs. spot-the-error cards */
+  cardKind?: 'formula' | 'reflex' | 'spot_error';
   /** Topic tag used when category === 'exam_tricks' inside Trigger Battle */
   trickTopic?: TrickTopicTag;
   /** Marks user-created cards persisted in localStorage */
@@ -88,5 +93,12 @@ export const FORMULA_CATEGORIES: readonly FormulaCategoryMeta[] = [
     shortLabel: '基础积分',
     description: '反导逆向联想与高频根式/有理分式积分模板，打通积分第一关',
     plannedCount: 15,
+  },
+  {
+    id: 'reflex_pitfall',
+    label: '条件反射与考场排雷',
+    shortLabel: '条件排雷',
+    description: '看特征秒选换元/审敛切入点，揪出洛必达、等价代换与反常积分致命陷阱',
+    plannedCount: 14,
   },
 ] as const;

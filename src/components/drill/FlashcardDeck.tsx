@@ -2,16 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
+  Clock,
   Eye,
   HelpCircle,
   Lightbulb,
   RotateCcw,
+  ShieldAlert,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { FORMULA_CATEGORIES, type FormulaItem } from '../../types/math';
 import type { FormulaProgress } from '../../types/storage';
 import {
+  computeNextSm2Schedule,
   DEFAULT_WEIGHT,
+  formatCardScheduleStatus,
+  formatReviewInterval,
+  isDueForReview,
   isWeakFormula,
   type ReviewOutcome,
 } from '../../utils/weightedPicker';
@@ -52,6 +59,18 @@ export function FlashcardDeck({
   const mastery = progress?.mastery ?? 0;
   const weight = progress?.weight ?? DEFAULT_WEIGHT;
   const weak = isWeakFormula(progress);
+  const dueNow = isDueForReview(progress);
+  const scheduleStatusText = formatCardScheduleStatus(progress);
+
+  const wrongIntervalLabel = formatReviewInterval(
+    computeNextSm2Schedule(progress, 'wrong').intervalHours,
+  );
+  const fuzzyIntervalLabel = formatReviewInterval(
+    computeNextSm2Schedule(progress, 'fuzzy').intervalHours,
+  );
+  const masteredIntervalLabel = formatReviewInterval(
+    computeNextSm2Schedule(progress, 'mastered').intervalHours,
+  );
 
   const handleRate = useCallback(
     (outcome: ReviewOutcome) => {
@@ -129,22 +148,43 @@ export function FlashcardDeck({
           <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
             {item.title}
           </span>
+          {item.cardKind === 'spot_error' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/12 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+              <ShieldAlert className="h-3 w-3" />
+              考场找茬
+            </span>
+          )}
+          {item.cardKind === 'reflex' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+              <Sparkles className="h-3 w-3" />
+              条件反射
+            </span>
+          )}
           {item.isCustom && (
             <span className="rounded-full bg-violet-500/12 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
               自定义
             </span>
           )}
+          {dueNow && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <Clock className="h-3 w-3" />
+              SM-2 到期
+            </span>
+          )}
           {weak && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
               <RotateCcw className="h-3 w-3" />
-              错题强化 ×{weight.toFixed(1)}
+              强化 ×{weight.toFixed(1)}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <span>本题熟练度</span>
-          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+          <span className="hidden rounded-md bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[11px] sm:inline">
+            {scheduleStatusText}
+          </span>
+          <span>熟练度</span>
+          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
             <div
               className="h-full rounded-full bg-indigo-500 transition-all duration-300"
               style={{ width: `${mastery}%` }}
@@ -229,6 +269,18 @@ export function FlashcardDeck({
                 <MathFormula tex={item.answerTex} block ariaLabel="标准答案" />
               </div>
             )}
+
+            {item.pitfall && item.pitfall.length > 0 && (
+              <div className="mx-auto mt-4 max-w-2xl rounded-xl border border-rose-500/30 bg-rose-500/[0.07] px-3.5 py-2.5 text-left">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700 dark:text-rose-300">
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                  <span>易错禁区 · 红牌警示</span>
+                </div>
+                <p className="cc-prose mt-1 text-xs leading-6 text-rose-900/90 dark:text-rose-100/90 sm:text-sm">
+                  <RichMathText segments={item.pitfall} />
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -237,8 +289,8 @@ export function FlashcardDeck({
       {phase === 'revealed' && (
         <div className="mt-5 space-y-2.5">
           <p className="text-center text-xs text-slate-500 dark:text-slate-400">
-            如实自评刚才的条件反射速度
-            <span className="desktop-only-hint">（支持快捷键 1 / 2 / 3）</span>
+            按遗忘曲线自评条件反射速度（SM-2 自动排期下次回访）
+            <span className="desktop-only-hint"> · 快捷键 1 / 2 / 3</span>
           </p>
           <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
             <button
@@ -248,10 +300,10 @@ export function FlashcardDeck({
             >
               <X className="h-4 w-4" />
               <span>
-                <span className="desktop-only-hint">1 · </span>忘了
+                <span className="desktop-only-hint">1 · </span>忘光
               </span>
-              <span className="text-[10px] font-normal opacity-75 sm:text-[11px]">
-                高频重现
+              <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium sm:text-[11px]">
+                {wrongIntervalLabel}
               </span>
             </button>
 
@@ -262,10 +314,10 @@ export function FlashcardDeck({
             >
               <HelpCircle className="h-4 w-4" />
               <span>
-                <span className="desktop-only-hint">2 · </span>模糊
+                <span className="desktop-only-hint">2 · </span>犹豫
               </span>
-              <span className="text-[10px] font-normal opacity-75 sm:text-[11px]">
-                稍后巩固
+              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-medium sm:text-[11px]">
+                {fuzzyIntervalLabel}
               </span>
             </button>
 
@@ -278,8 +330,8 @@ export function FlashcardDeck({
               <span>
                 <span className="desktop-only-hint">3 · </span>秒杀
               </span>
-              <span className="text-[10px] font-normal opacity-90 sm:text-[11px]">
-                连击 +1
+              <span className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-medium sm:text-[11px]">
+                {masteredIntervalLabel}
               </span>
             </button>
           </div>

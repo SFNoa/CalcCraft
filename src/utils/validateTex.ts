@@ -181,6 +181,7 @@ export function validateFormulaBank(
         });
       }
     });
+    collectRichSegments(entries, `${item.id}.pitfall`, item.pitfall);
   }
 
   return {

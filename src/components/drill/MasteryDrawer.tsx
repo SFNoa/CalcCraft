@@ -7,6 +7,8 @@ import {
 import type { FormulaProgress } from '../../types/storage';
 import {
   DEFAULT_WEIGHT,
+  formatCardScheduleStatus,
+  isDueForReview,
   isMasteredFormula,
   isWeakFormula,
 } from '../../utils/weightedPicker';
@@ -151,6 +153,15 @@ export function MasteryDrawer({
                             )}
                             <span className="rounded bg-slate-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                               权重 ×{weight.toFixed(2)}
+                            </span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                isDueForReview(stat)
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                              }`}
+                            >
+                              {formatCardScheduleStatus(stat)}
                             </span>
                             {weak && (
                               <span className="rounded bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">

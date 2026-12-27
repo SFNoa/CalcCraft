@@ -492,6 +492,7 @@ export function PracticeView({
               onStartMistakeDrill={(ids, label) => startSession(ids, label, 0, 'mistakes')}
               onOpenQuestion={(id) => startSession([id], '错题重做 / 复测', 0, 'mistakes')}
               onGenerateVariant={(q, rec) => void handleGenerateVariant(q, rec)}
+              onOpenAiTargetedGenerator={() => setGeneratorOpen(true)}
               onDeleteAiQuestion={onDeleteAiQuestion}
               onUpdateMistakeMeta={onUpdateMistakeMeta}
               onJumpToLabFormula={onJumpToLabFormula}

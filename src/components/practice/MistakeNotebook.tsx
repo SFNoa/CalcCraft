@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
+  Activity,
+  BarChart3,
   BookmarkCheck,
   CheckCircle2,
   Clock,
@@ -10,6 +12,7 @@ import {
   RotateCcw,
   Sparkles,
   Tag,
+  Target,
   Trash2,
   Wand2,
 } from 'lucide-react';
@@ -42,6 +45,7 @@ interface MistakeNotebookProps {
   onStartMistakeDrill: (questionIds: string[], label: string) => void;
   onOpenQuestion: (questionId: string) => void;
   onGenerateVariant: (question: PracticeQuestion, record: PracticeQuestionRecord) => void;
+  onOpenAiTargetedGenerator?: () => void;
   onDeleteAiQuestion?: (questionId: string) => void;
   onUpdateMistakeMeta: (
     questionId: string,
@@ -80,6 +84,7 @@ export function MistakeNotebook({
   onStartMistakeDrill,
   onOpenQuestion,
   onGenerateVariant,
+  onOpenAiTargetedGenerator,
   onDeleteAiQuestion,
   onUpdateMistakeMeta,
   onJumpToLabFormula,
@@ -149,6 +154,107 @@ export function MistakeNotebook({
         .map(({ question }) => question.id),
     [allMistakeEntries, now],
   );
+
+  // Weakness diagnostics: reason distribution + chapter heatmap + top weak sections
+  const diagnostics = useMemo(() => {
+    const activeEntries = allMistakeEntries.filter(
+      ({ record }) => getEffectiveMistakeStage(record) !== 'mastered',
+    );
+    const baseEntries = activeEntries.length > 0 ? activeEntries : allMistakeEntries;
+
+    const reasonCounts: Record<MistakeReasonTag, number> = {
+      formula: 0,
+      calc: 0,
+      idea: 0,
+      condition: 0,
+    };
+    let untaggedCount = 0;
+    let totalReasonTags = 0;
+
+    const chapterStats: Record<
+      PracticeChapterId,
+      { total: number; active: number; mistakeHits: number }
+    > = {
+      ch1: { total: 0, active: 0, mistakeHits: 0 },
+      ch2: { total: 0, active: 0, mistakeHits: 0 },
+      ch3: { total: 0, active: 0, mistakeHits: 0 },
+      ch4: { total: 0, active: 0, mistakeHits: 0 },
+    };
+
+    const sectionMap = new Map<
+      string,
+      {
+        section: string;
+        sectionTitle: string;
+        chapter: PracticeChapterId;
+        count: number;
+        mistakeHits: number;
+      }
+    >();
+
+    for (const { question, record } of allMistakeEntries) {
+      const ch = chapterStats[question.chapter];
+      const isActive = getEffectiveMistakeStage(record) !== 'mastered';
+      ch.total += 1;
+      if (isActive) ch.active += 1;
+      ch.mistakeHits += Math.max(1, record.mistakeCount);
+    }
+
+    for (const { question, record } of baseEntries) {
+      if (record.reasonTags.length === 0) {
+        untaggedCount += 1;
+      } else {
+        for (const tag of record.reasonTags) {
+          reasonCounts[tag] += 1;
+          totalReasonTags += 1;
+        }
+      }
+
+      const secKey = `${question.chapter}-${question.section}`;
+      const existing = sectionMap.get(secKey);
+      const hits = Math.max(1, record.mistakeCount);
+      if (existing) {
+        existing.count += 1;
+        existing.mistakeHits += hits;
+      } else {
+        sectionMap.set(secKey, {
+          section: question.section,
+          sectionTitle: question.sectionTitle,
+          chapter: question.chapter,
+          count: 1,
+          mistakeHits: hits,
+        });
+      }
+    }
+
+    const sortedReasons = MISTAKE_REASON_OPTIONS.map((opt) => ({
+      ...opt,
+      count: reasonCounts[opt.id],
+      pct: totalReasonTags > 0 ? Math.round((reasonCounts[opt.id] / totalReasonTags) * 100) : 0,
+    })).sort((a, b) => b.count - a.count);
+
+    const topReason = sortedReasons[0]?.count > 0 ? sortedReasons[0] : null;
+
+    const maxChapterActive = Math.max(
+      1,
+      ...PRACTICE_CHAPTERS.map((ch) => chapterStats[ch.id].active || chapterStats[ch.id].total),
+    );
+
+    const topWeakSections = Array.from(sectionMap.values())
+      .sort((a, b) => b.mistakeHits - a.mistakeHits || b.count - a.count)
+      .slice(0, 3);
+
+    return {
+      usingActiveOnly: activeEntries.length > 0,
+      baseCount: baseEntries.length,
+      sortedReasons,
+      topReason,
+      untaggedCount,
+      chapterStats,
+      maxChapterActive,
+      topWeakSections,
+    };
+  }, [allMistakeEntries]);
 
   return (
     <div className="space-y-4">
@@ -234,6 +340,181 @@ export function MistakeNotebook({
           </div>
         </div>
       </div>
+
+      {/* Weakness Diagnostics & Death-Cause Stats Panel */}
+      {allMistakeEntries.length > 0 && (
+        <section className="cc-card grid grid-cols-1 gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs lg:grid-cols-2 sm:p-5">
+          {/* Left: 4 Death-Cause Distribution */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-rose-500" />
+                <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 sm:text-sm">
+                  错因死因诊断
+                </h3>
+                <span className="rounded-md bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                  {diagnostics.usingActiveOnly
+                    ? `基于 ${diagnostics.baseCount} 道待攻克错题`
+                    : `基于 ${diagnostics.baseCount} 道全部错题`}
+                </span>
+              </div>
+              {diagnostics.topReason && (
+                <span className="rounded-full bg-rose-500/12 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                  头号元凶：{diagnostics.topReason.label} ({diagnostics.topReason.pct}%)
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              {diagnostics.sortedReasons.map((item) => {
+                const selected = reasonFilter === item.id;
+                const barColors: Record<MistakeReasonTag, string> = {
+                  formula: 'bg-indigo-500',
+                  calc: 'bg-amber-500',
+                  idea: 'bg-rose-500',
+                  condition: 'bg-sky-500',
+                };
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      setReasonFilter((prev) => (prev === item.id ? 'all' : item.id))
+                    }
+                    className={`w-full rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
+                      selected
+                        ? 'border-rose-500/50 bg-rose-500/[0.06] ring-1 ring-rose-500/20'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {item.label}
+                        <span className="ml-1.5 hidden text-[11px] font-normal text-slate-400 sm:inline">
+                          {item.hint}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        {item.count} 题 · {item.pct}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${barColors[item.id]}`}
+                        style={{ width: `${item.count > 0 ? Math.max(6, item.pct) : 0}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {diagnostics.untaggedCount > 0 && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                提示：还有 <strong className="font-mono">{diagnostics.untaggedCount}</strong>{' '}
+                道错题未标记死因，点进错题在下方复盘卡勾选死因标签后，诊断统计与 AI 靶向出题会更精准。
+              </p>
+            )}
+          </div>
+
+          {/* Right: Chapter Heatmap + Top Weak Sections + Direct AI Targeted CTA */}
+          <div className="flex flex-col justify-between gap-3 border-t border-[var(--border-subtle)] pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-indigo-500" />
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 sm:text-sm">
+                    章节弱点热力分布
+                  </h3>
+                </div>
+                <span className="text-[11px] text-slate-400">点击章节可一键筛选</span>
+              </div>
+
+              <div className="space-y-2">
+                {PRACTICE_CHAPTERS.map((ch) => {
+                  const st = diagnostics.chapterStats[ch.id];
+                  const metric = diagnostics.usingActiveOnly ? st.active : st.total;
+                  const pct = Math.round((metric / diagnostics.maxChapterActive) * 100);
+                  const selected = chapterFilter === ch.id;
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() =>
+                        setChapterFilter((prev) => (prev === ch.id ? 'all' : ch.id))
+                      }
+                      className={`w-full rounded-xl border px-3 py-1.5 text-left transition cursor-pointer ${
+                        selected
+                          ? 'border-indigo-500/50 bg-indigo-500/[0.07] ring-1 ring-indigo-500/20'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold text-slate-800 dark:text-slate-200">
+                          {ch.shortTitle}
+                        </span>
+                        <span className="shrink-0 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                          待攻克 {st.active} / 共 {st.total} 题
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            metric > 0 ? 'bg-indigo-500' : 'bg-transparent'
+                          }`}
+                          style={{ width: `${metric > 0 ? Math.max(8, pct) : 0}%` }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {diagnostics.topWeakSections.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    <Target className="h-3.5 w-3.5 text-amber-500" />
+                    <span>最高频失分小节 Top {diagnostics.topWeakSections.length}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {diagnostics.topWeakSections.map((sec) => (
+                      <button
+                        key={`${sec.chapter}-${sec.section}`}
+                        type="button"
+                        onClick={() => setChapterFilter(sec.chapter)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-800 transition hover:bg-amber-500/15 dark:text-amber-300 cursor-pointer"
+                      >
+                        <span>
+                          {sec.section} {sec.sectionTitle}
+                        </span>
+                        <span className="font-mono text-[10px] opacity-80">
+                          ×{sec.mistakeHits}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {onOpenAiTargetedGenerator && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-3 py-2.5">
+                <span className="text-[11px] font-medium text-indigo-900 dark:text-indigo-200">
+                  已汇总错因、笔记与薄弱小节，可直接靶向出题攻克
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenAiTargetedGenerator}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>AI 靶向攻克弱项</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Filters */}
       <div className="space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5">

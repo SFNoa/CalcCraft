@@ -1,18 +1,23 @@
 import type { FormulaItem } from '../types/math';
+import {
+  CORE_FORMULA_PITFALLS,
+  REFLEX_PITFALL_CARDS,
+} from './reflexPitfallCards';
 
 const m = (tex: string) => ({ tex });
 
 /**
- * CalcCraft 高数上册核心纯公式题库（共 50 题）
+ * CalcCraft 高数上册核心公式与条件反射排雷题库（共 64 题）
  * - 常用求导与高阶导：14 题
  * - 常用等价无穷小：12 题
  * - 核心麦克劳林展开：9 题
  * - 基础积分公式：15 题
+ * - 条件反射与考场排雷：14 题（7 触发反射 + 7 考场找茬）
  * （15 条「秒杀技巧」已独立放置于 examTricks.ts，归属「解题触发」模块）
  *
  * 规范：全部 LaTeX 字符串均使用 String.raw，严禁包含外层 $ 或 $$ 定界符。
  */
-export const FORMULAS: readonly FormulaItem[] = [
+const BASE_FORMULAS: readonly FormulaItem[] = [
   // =========================================================================
   // 1. 三角 / 反三角求导 (10)
   // =========================================================================
@@ -1119,4 +1124,12 @@ export const FORMULAS: readonly FormulaItem[] = [
       '，两者相加！',
     ],
   },
+];
+
+export const FORMULAS: readonly FormulaItem[] = [
+  ...BASE_FORMULAS.map((item) => {
+    const pitfall = CORE_FORMULA_PITFALLS[item.id];
+    return pitfall ? { ...item, pitfall } : item;
+  }),
+  ...REFLEX_PITFALL_CARDS,
 ];

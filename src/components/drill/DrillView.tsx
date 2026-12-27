@@ -4,6 +4,7 @@ import {
   Award,
   BarChart3,
   CheckCircle2,
+  Clock,
   Flame,
   Layers,
   ListChecks,
@@ -22,6 +23,9 @@ import {
 } from '../../types/math';
 import type { CalcCraftStorage } from '../../types/storage';
 import {
+  formatReviewInterval,
+  getSpacedQueueStats,
+  HOUR_MS,
   isMasteredFormula,
   isWeakFormula,
   pickNextFormula,
@@ -73,6 +77,8 @@ export function DrillView({
     FormulaCategory | 'all'
   >('all');
   const [weakOnly, setWeakOnly] = useState(false);
+  /** SM-2 smart queue mode: stops and celebrates once all due + unseen cards are cleared */
+  const [sm2ScheduleMode, setSm2ScheduleMode] = useState(true);
   const [autoAdvanceOnCorrect, setAutoAdvanceOnCorrect] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [customModalOpen, setCustomModalOpen] = useState(false);
@@ -80,7 +86,9 @@ export function DrillView({
   const [sessionCorrect, setSessionCorrect] = useState(0);
 
   const [currentFormulaId, setCurrentFormulaId] = useState<string | null>(() => {
-    const initial = pickNextFormula(formulas, drillState.items, []);
+    const initial = pickNextFormula(formulas, drillState.items, [], Math.random, {
+      respectSchedule: true,
+    });
     return initial?.id ?? null;
   });
   const [questionKey, setQuestionKey] = useState(1);
@@ -110,6 +118,7 @@ export function DrillView({
       nextWeakOnly: boolean,
       itemsProgress: CalcCraftStorage['drill']['items'],
       useCooldown: boolean,
+      respectSchedule = sm2ScheduleMode && !nextWeakOnly,
     ) => {
       const pool = getFilteredPool(
         sourceFormulas,
@@ -121,12 +130,14 @@ export function DrillView({
         pool,
         itemsProgress,
         useCooldown ? recentIdsRef.current : [],
+        Math.random,
+        { respectSchedule },
       );
       setCurrentFormulaId(next?.id ?? null);
       pushRecentId(next?.id ?? null);
       setQuestionKey((k) => k + 1);
     },
-    [pushRecentId],
+    [pushRecentId, sm2ScheduleMode],
   );
 
   const handleSelectCategory = useCallback(
@@ -140,8 +151,42 @@ export function DrillView({
   const handleToggleWeakOnly = useCallback(() => {
     const nextWeakOnly = !weakOnly;
     setWeakOnly(nextWeakOnly);
-    pickFreshFrom(formulas, selectedCategory, nextWeakOnly, drillState.items, false);
-  }, [formulas, weakOnly, selectedCategory, drillState.items, pickFreshFrom]);
+    pickFreshFrom(
+      formulas,
+      selectedCategory,
+      nextWeakOnly,
+      drillState.items,
+      false,
+      sm2ScheduleMode && !nextWeakOnly,
+    );
+  }, [
+    formulas,
+    weakOnly,
+    selectedCategory,
+    drillState.items,
+    sm2ScheduleMode,
+    pickFreshFrom,
+  ]);
+
+  const handleToggleSm2Mode = useCallback(() => {
+    const nextSm2 = !sm2ScheduleMode;
+    setSm2ScheduleMode(nextSm2);
+    pickFreshFrom(
+      formulas,
+      selectedCategory,
+      weakOnly,
+      drillState.items,
+      false,
+      nextSm2 && !weakOnly,
+    );
+  }, [
+    formulas,
+    sm2ScheduleMode,
+    selectedCategory,
+    weakOnly,
+    drillState.items,
+    pickFreshFrom,
+  ]);
 
   const handleExitWeakOnly = useCallback(() => {
     setWeakOnly(false);
@@ -279,6 +324,17 @@ export function DrillView({
       ).length,
     [activeCategoryItems, drillState.items],
   );
+
+  const spacedStats = useMemo(
+    () => getSpacedQueueStats(activeCategoryItems, drillState.items),
+    [activeCategoryItems, drillState.items],
+  );
+
+  const nextUpcomingText = useMemo(() => {
+    if (!spacedStats.nextUpcomingAt) return null;
+    const hours = Math.max(0.05, (spacedStats.nextUpcomingAt - Date.now()) / HOUR_MS);
+    return formatReviewInterval(hours);
+  }, [spacedStats.nextUpcomingAt]);
 
   const overallAccuracy =
     drillState.totalAnswered > 0
@@ -426,6 +482,22 @@ export function DrillView({
 
           {/* Right Action Controls */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handleToggleSm2Mode();
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                sm2ScheduleMode
+                  ? 'border-indigo-500/40 bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5" />
+              <span>{sm2ScheduleMode ? 'SM-2 间隔队列：开' : '自由全池加练'}</span>
+            </button>
+
             {mode === 'quiz' && (
               <button
                 type="button"
@@ -523,26 +595,33 @@ export function DrillView({
           })}
         </div>
 
-        {/* Active Pool Coverage Strip */}
+        {/* Active Pool Coverage & SM-2 Queue Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span>
-              当前池覆盖：
-              <strong className="font-mono text-slate-700 dark:text-slate-200">
-                {activeCategoryPracticed}/{activeCategoryItems.length}
+              SM-2 队列：
+              <strong className="font-mono text-amber-600 dark:text-amber-400">
+                {spacedStats.dueCount}
               </strong>{' '}
-              已刷 ·{' '}
+              到期 ·{' '}
+              <strong className="font-mono text-indigo-600 dark:text-indigo-400">
+                {spacedStats.unseenCount}
+              </strong>{' '}
+              未学 ·{' '}
               <strong className="font-mono text-emerald-600 dark:text-emerald-400">
                 {activeCategoryMastered}/{activeCategoryItems.length}
               </strong>{' '}
-              已掌握（≥75%）
+              已掌握
             </span>
           </div>
-          <span>未刷卡片优先曝光 · 错题自动冷却 3 题后回访</span>
+          <span>
+            到期卡按遗忘风险优先推送 · 已刷 {activeCategoryPracticed}/
+            {activeCategoryItems.length}
+          </span>
         </div>
       </section>
 
-      {/* Active Drill Card OR Empty Weak Pool State */}
+      {/* Active Drill Card OR Empty Weak Pool / SM-2 Cleared State */}
       {currentItem ? (
         mode === 'quiz' ? (
           <QuizCard
@@ -565,7 +644,7 @@ export function DrillView({
             onNext={handleNext}
           />
         )
-      ) : (
+      ) : weakOnly ? (
         <section className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] px-6 py-12 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="h-6 w-6" />
@@ -583,6 +662,29 @@ export function DrillView({
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>返回全部题库继续刷题</span>
+          </button>
+        </section>
+      ) : (
+        <section className="flex flex-col items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.05] px-6 py-12 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-6 w-6" />
+          </div>
+          <h3 className="mt-4 text-base font-bold text-slate-900 dark:text-slate-100">
+            当前分类今日 SM-2 到期复习已全部清零！
+          </h3>
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+            所有到期卡片和未学新卡都已完成排期，无需再做从头翻到尾的无效重复。
+            {nextUpcomingText
+              ? `下一张最早将于「${nextUpcomingText}」到期复测。`
+              : ''}
+          </p>
+          <button
+            type="button"
+            onClick={handleToggleSm2Mode}
+            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>切换「自由全池加练」提前巩固</span>
           </button>
         </section>
       )}

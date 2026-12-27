@@ -248,6 +248,22 @@ function sanitizeFormulaProgress(raw: unknown): FormulaProgress | null {
     0,
     Math.floor(clampNumber(obj.lastReviewedAt, 0, Number.MAX_SAFE_INTEGER, 0)),
   );
+  const nextReviewAt =
+    typeof obj.nextReviewAt === 'number' && Number.isFinite(obj.nextReviewAt) && obj.nextReviewAt > 0
+      ? Math.floor(clampNumber(obj.nextReviewAt, 0, Number.MAX_SAFE_INTEGER, 0))
+      : undefined;
+  const intervalHours =
+    typeof obj.intervalHours === 'number' && Number.isFinite(obj.intervalHours) && obj.intervalHours >= 0
+      ? Math.round(clampNumber(obj.intervalHours, 0, 720, 0) * 100) / 100
+      : undefined;
+  const easeFactor =
+    typeof obj.easeFactor === 'number' && Number.isFinite(obj.easeFactor)
+      ? Math.round(clampNumber(obj.easeFactor, 1.3, 2.8, 2.3) * 100) / 100
+      : undefined;
+  const reps =
+    typeof obj.reps === 'number' && Number.isFinite(obj.reps)
+      ? Math.max(0, Math.floor(clampNumber(obj.reps, 0, 10_000, 0)))
+      : undefined;
 
   return {
     attempts,
@@ -256,6 +272,10 @@ function sanitizeFormulaProgress(raw: unknown): FormulaProgress | null {
     mastery,
     weight,
     lastReviewedAt,
+    ...(nextReviewAt !== undefined ? { nextReviewAt } : {}),
+    ...(intervalHours !== undefined ? { intervalHours } : {}),
+    ...(easeFactor !== undefined ? { easeFactor } : {}),
+    ...(reps !== undefined ? { reps } : {}),
   };
 }
 
