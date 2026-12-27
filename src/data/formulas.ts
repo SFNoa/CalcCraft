@@ -7,10 +7,10 @@ import {
 const m = (tex: string) => ({ tex });
 
 /**
- * CalcCraft 高数上册核心公式与条件反射排雷题库（共 64 题）
+ * CalcCraft 高数上册核心公式与条件反射排雷题库（共 67 题）
  * - 常用求导与高阶导：14 题
  * - 常用等价无穷小：12 题
- * - 核心麦克劳林展开：9 题
+ * - 核心麦克劳林展开：12 题（含全部 4 个反三角函数）
  * - 基础积分公式：15 题
  * - 条件反射与考场排雷：14 题（7 触发反射 + 7 考场找茬）
  * （15 条「秒杀技巧」已独立放置于 examTricks.ts，归属「解题触发」模块）
@@ -777,8 +777,8 @@ const BASE_FORMULAS: readonly FormulaItem[] = [
       String.raw`x + \frac{x^3}{3} + \frac{x^5}{5} + o(x^5)`,
       String.raw`1 - \frac{x^2}{2} + \frac{x^4}{4} + o(x^4)`,
     ],
-    conditionTex: String.raw`x \to 0`,
-    mnemonicFormulaTex: String.raw`\frac{1}{1 + x^2} = 1 - x^2 + x^4 - \cdots \;\xrightarrow{\;\int\;}\; \arctan x = x - \frac{x^3}{3} + \frac{x^5}{5} - \cdots`,
+    conditionTex: String.raw`x \to 0,\; |x| \le 1`,
+    mnemonicFormulaTex: String.raw`\frac{1}{1 + x^2} = 1 - x^2 + x^4 - \cdots \;\xrightarrow{\;\int\;}\; \arctan x = \sum_{n=0}^{\infty}\frac{(-1)^n}{2n+1}x^{2n+1}\;\;(|x| \le 1)`,
     mnemonic: [
       '和 ',
       m(String.raw`\sin x`),
@@ -789,6 +789,83 @@ const BASE_FORMULAS: readonly FormulaItem[] = [
       '（没有阶乘）——因为它是 ',
       m(String.raw`\frac{1}{1+x^2}`),
       ' 逐项积分来的！',
+    ],
+  },
+  {
+    id: 'mc-arcsin',
+    category: 'maclaurin',
+    title: '反正弦 arcsin x 展开',
+    promptTex: String.raw`\arcsin x = \;?`,
+    answerTex: String.raw`x + \frac{1}{6}x^3 + \frac{3}{40}x^5 + o(x^5)`,
+    distractorsTex: [
+      String.raw`x - \frac{1}{6}x^3 + \frac{3}{40}x^5 + o(x^5)`,
+      String.raw`x + \frac{1}{6}x^3 + \frac{1}{120}x^5 + o(x^5)`,
+      String.raw`x + \frac{1}{3}x^3 + \frac{1}{5}x^5 + o(x^5)`,
+    ],
+    conditionTex: String.raw`x \to 0,\; |x| \le 1`,
+    mnemonicFormulaTex: String.raw`(1-x^2)^{-\frac{1}{2}} = 1 + \frac{1}{2}x^2 + \frac{1\cdot 3}{2\cdot 4}x^4 + \cdots \;\xrightarrow{\;\int\;}\; \arcsin x = x + \sum_{n=1}^{\infty}\frac{(2n-1)!!}{(2n)!!(2n+1)}x^{2n+1}\;\;(|x|\le 1)`,
+    mnemonic: [
+      '全正号、只留奇次幂！记住 ',
+      m(String.raw`\sin x`),
+      ' 在 ',
+      m(String.raw`x`),
+      ' 下方所以减 ',
+      m(String.raw`\frac{1}{6}x^3`),
+      '，反函数 ',
+      m(String.raw`\arcsin x`),
+      ' 在 ',
+      m(String.raw`x`),
+      ' 上方所以加 ',
+      m(String.raw`\frac{1}{6}x^3`),
+      '；五次项系数是双阶乘积 ',
+      m(String.raw`\frac{1\cdot 3}{2\cdot 4\cdot 5} = \frac{3}{40}`),
+      '。',
+    ],
+  },
+  {
+    id: 'mc-arccos',
+    category: 'maclaurin',
+    title: '反余弦 arccos x 展开',
+    promptTex: String.raw`\arccos x = \;?`,
+    answerTex: String.raw`\frac{\pi}{2} - x - \frac{1}{6}x^3 - \frac{3}{40}x^5 + o(x^5)`,
+    distractorsTex: [
+      String.raw`-x - \frac{1}{6}x^3 - \frac{3}{40}x^5 + o(x^5)`,
+      String.raw`\frac{\pi}{2} - x + \frac{1}{6}x^3 - \frac{3}{40}x^5 + o(x^5)`,
+      String.raw`1 - \frac{1}{2}x^2 + \frac{1}{24}x^4 + o(x^4)`,
+    ],
+    conditionTex: String.raw`x \to 0,\; |x| \le 1`,
+    mnemonicFormulaTex: String.raw`\arccos x = \frac{\pi}{2} - \arcsin x = \frac{\pi}{2} - x - \sum_{n=1}^{\infty}\frac{(2n-1)!!}{(2n)!!(2n+1)}x^{2n+1}\;\;(|x|\le 1)`,
+    mnemonic: [
+      '千万别死背，直接用互补恒等式 ',
+      m(String.raw`\arccos x = \frac{\pi}{2} - \arcsin x`),
+      '：开头先放常数 ',
+      m(String.raw`\frac{\pi}{2}`),
+      '，后面把 ',
+      m(String.raw`\arcsin x`),
+      ' 各项全变负号！',
+    ],
+  },
+  {
+    id: 'mc-arccot',
+    category: 'maclaurin',
+    title: '反余切 arccot x 展开',
+    promptTex: String.raw`\operatorname{arccot} x = \;?`,
+    answerTex: String.raw`\frac{\pi}{2} - x + \frac{x^3}{3} - \frac{x^5}{5} + o(x^5)`,
+    distractorsTex: [
+      String.raw`-x + \frac{x^3}{3} - \frac{x^5}{5} + o(x^5)`,
+      String.raw`\frac{\pi}{2} - x - \frac{x^3}{3} - \frac{x^5}{5} + o(x^5)`,
+      String.raw`\frac{\pi}{2} + x - \frac{x^3}{3} + \frac{x^5}{5} + o(x^5)`,
+    ],
+    conditionTex: String.raw`x \to 0,\; |x| \le 1`,
+    mnemonicFormulaTex: String.raw`\operatorname{arccot} x = \frac{\pi}{2} - \arctan x = \frac{\pi}{2} - \sum_{n=0}^{\infty}\frac{(-1)^n}{2n+1}x^{2n+1}\;\;(|x|\le 1)`,
+    mnemonic: [
+      '同样靠互补恒等式 ',
+      m(String.raw`\operatorname{arccot} x = \frac{\pi}{2} - \arctan x`),
+      ' 秒推：先写 ',
+      m(String.raw`\frac{\pi}{2}`),
+      '，后面 ',
+      m(String.raw`-x + \frac{x^3}{3} - \frac{x^5}{5}`),
+      ' 负正交替、分母无阶乘！',
     ],
   },
 

@@ -127,6 +127,19 @@ export function buildSinTaylorTex(order: number): string {
 }
 
 /**
+ * Evaluates the order-N Maclaurin polynomial for arctan(x):
+ * sum_{k=1,3,5,...<=N} (-1)^((k-1)/2) * x^k / k  (converges on [-1, 1]).
+ */
+export function evalArctanTaylor(x: number, order: number): number {
+  let sum = 0;
+  for (let k = 1; k <= order; k += 2) {
+    const sign = ((k - 1) / 2) % 2 === 0 ? 1 : -1;
+    sum += (sign * x ** k) / k;
+  }
+  return sum;
+}
+
+/**
  * Generates clean LaTeX for P_N(x) of e^x (never includes outer `$`).
  */
 export function buildExpTaylorTex(order: number): string {
@@ -138,6 +151,29 @@ export function buildExpTaylorTex(order: number): string {
       terms.push('+ x');
     } else {
       terms.push(String.raw`+ \frac{x^{${k}}}{${k}!}`);
+    }
+  }
+
+  return `P_{${n}}(x) = ${terms.join(' ')}`;
+}
+
+/**
+ * Generates clean LaTeX for P_N(x) of arctan(x) (never includes outer `$`).
+ */
+export function buildArctanTaylorTex(order: number): string {
+  const n = Math.max(0, Math.floor(order));
+  if (n === 0) {
+    return String.raw`P_{0}(x) = 0`;
+  }
+
+  const terms: string[] = [];
+  for (let k = 1; k <= n; k += 2) {
+    const sign = ((k - 1) / 2) % 2 === 0 ? '+' : '-';
+    const term = k === 1 ? 'x' : String.raw`\frac{x^{${k}}}{${k}}`;
+    if (terms.length === 0) {
+      terms.push(term);
+    } else {
+      terms.push(`${sign} ${term}`);
     }
   }
 

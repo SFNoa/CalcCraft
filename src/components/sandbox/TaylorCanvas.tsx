@@ -159,6 +159,50 @@ export function TaylorCanvas({ theme }: TaylorCanvasProps) {
     ctx.stroke();
     ctx.restore();
 
+    // 1.5 Optional finite convergence-radius highlight band & dashed boundary lines (e.g. arctan x, R = 1)
+    if (
+      typeof preset.convergenceRadius === 'number' &&
+      preset.convergenceRadius > 0
+    ) {
+      const r = preset.convergenceRadius;
+      const leftPt = worldToScreen(-r, 0, width, height, viewport, padding);
+      const rightPt = worldToScreen(r, 0, width, height, viewport, padding);
+      ctx.save();
+      ctx.fillStyle =
+        theme === 'dark'
+          ? 'rgba(16, 185, 129, 0.06)'
+          : 'rgba(16, 185, 129, 0.055)';
+      ctx.fillRect(
+        leftPt.sx,
+        plotTop,
+        Math.max(0, rightPt.sx - leftPt.sx),
+        plotH,
+      );
+
+      ctx.strokeStyle =
+        theme === 'dark'
+          ? 'rgba(245, 158, 11, 0.55)'
+          : 'rgba(217, 119, 6, 0.5)';
+      ctx.lineWidth = 1.25;
+      ctx.setLineDash([5, 4]);
+      for (const sx of [leftPt.sx, rightPt.sx]) {
+        ctx.beginPath();
+        ctx.moveTo(sx, plotTop);
+        ctx.lineTo(sx, plotTop + plotH);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle =
+        theme === 'dark'
+          ? 'rgba(251, 191, 36, 0.9)'
+          : 'rgba(180, 83, 9, 0.88)';
+      ctx.textAlign = 'center';
+      ctx.fillText(`x=-${r}`, leftPt.sx, plotTop + 14);
+      ctx.fillText(`x=+${r}`, rightPt.sx, plotTop + 14);
+      ctx.restore();
+    }
+
     // 3. Taylor polynomial P_N(x) (vibrant solid curve)
     ctx.strokeStyle = palette.curveApprox;
     ctx.lineWidth = 2.8;
@@ -338,7 +382,7 @@ export function TaylorCanvas({ theme }: TaylorCanvasProps) {
               <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 1. 选择目标函数
               </label>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-3 gap-2">
                 {TAYLOR_PRESETS.map((item) => {
                   const active = item.id === preset.id;
                   return (
@@ -351,7 +395,7 @@ export function TaylorCanvas({ theme }: TaylorCanvasProps) {
                         setOrder((prev) => Math.min(prev, item.maxOrder));
                         setProbeX(null);
                       }}
-                      className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition cursor-pointer ${
+                      className={`flex items-center justify-center rounded-xl border px-2 py-2 text-xs font-semibold transition sm:px-3 sm:py-2.5 sm:text-sm cursor-pointer ${
                         active
                           ? 'border-indigo-500 bg-indigo-600 text-white shadow-xs'
                           : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-slate-700 hover:border-indigo-400 dark:text-slate-200'
@@ -362,6 +406,11 @@ export function TaylorCanvas({ theme }: TaylorCanvasProps) {
                   );
                 })}
               </div>
+              {preset.intuitionTip && (
+                <p className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+                  {preset.intuitionTip}
+                </p>
+              )}
             </div>
 
             {/* Order Slider */}

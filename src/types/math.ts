@@ -85,7 +85,7 @@ export const FORMULA_CATEGORIES: readonly FormulaCategoryMeta[] = [
     label: '核心麦克劳林展开',
     shortLabel: '麦克劳林',
     description: '加减相消高阶无穷小必备，牢记系数、阶乘与正负交替',
-    plannedCount: 9,
+    plannedCount: 12,
   },
   {
     id: 'basic_integ',

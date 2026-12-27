@@ -3,8 +3,10 @@ import type {
   TaylorPreset,
 } from '../types/sandbox';
 import {
+  buildArctanTaylorTex,
   buildExpTaylorTex,
   buildSinTaylorTex,
+  evalArctanTaylor,
   evalExpTaylor,
   evalSinTaylor,
 } from '../utils/mathEval';
@@ -64,5 +66,19 @@ export const TAYLOR_PRESETS: readonly TaylorPreset[] = [
     evaluateExact: (x) => Math.exp(x),
     evaluatePoly: evalExpTaylor,
     buildPolyTex: buildExpTaylorTex,
+  },
+  {
+    id: 'arctan',
+    name: '反正切 arctan x',
+    formulaTex: String.raw`f(x) = \arctan x`,
+    xRange: [-2.4, 2.4],
+    yRange: [-2.2, 2.2],
+    maxOrder: 13,
+    convergenceRadius: 1,
+    intuitionTip:
+      '注意两条虚线边界 x = ±1（收敛半径 R = 1）：在 [-1, 1] 内阶数越高贴合越紧，一旦跨过 |x| > 1 高阶多项式会剧烈发散！',
+    evaluateExact: (x) => Math.atan(x),
+    evaluatePoly: evalArctanTaylor,
+    buildPolyTex: buildArctanTaylorTex,
   },
 ];
