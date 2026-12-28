@@ -178,7 +178,7 @@ export function AppShell({
   trickMasteredCount = 0,
   totalTricks = 15,
   practiceCorrectCount = 0,
-  totalPracticeQuestions = 64,
+  totalPracticeQuestions = 150,
   practiceActiveMistakeCount = 0,
   examCompletedCount = 0,
   totalExamProblems = 10,
