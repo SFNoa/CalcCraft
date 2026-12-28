@@ -1,22 +1,58 @@
-import type { ExamSection, FinalExamProblem } from '../types/trigger';
+import type {
+  ExamPaperYear,
+  ExamSection,
+  FinalExamProblem,
+} from '../types/trigger';
 import { shuffleArray } from '../utils/weightedPicker';
+import { PAPER_2223_PROBLEMS } from './exams/paper2223';
+import { PAPER_2324_PROBLEMS } from './exams/paper2324';
+import { PAPER_2425_PROBLEMS } from './exams/paper2425';
 
 const m = (tex: string) => ({ tex });
 
 export const EXAM_SECTIONS: readonly ExamSection[] = [
+  '选填小题',
   '计算大题',
   '应用大题',
   '证明大题',
 ] as const;
 
+export const EXAM_PAPER_YEARS: readonly {
+  id: ExamPaperYear;
+  label: string;
+  shortLabel: string;
+  presetId: MockExamPresetId;
+  totalPoints: number;
+}[] = [
+  {
+    id: '2024-2025',
+    label: '2024–2025 学年真题卷',
+    shortLabel: '24–25 真题卷',
+    presetId: 'paper_2425',
+    totalPoints: 100,
+  },
+  {
+    id: '2023-2024',
+    label: '2023–2024 学年真题卷',
+    shortLabel: '23–24 真题卷',
+    presetId: 'paper_2324',
+    totalPoints: 100,
+  },
+  {
+    id: '2022-2023',
+    label: '2022–2023 学年真题卷',
+    shortLabel: '22–23 真题卷',
+    presetId: 'paper_2223',
+    totalPoints: 100,
+  },
+] as const;
+
 /**
- * 大学《高等数学（上）》真实高校期末考试高频大题精选（10 道完整真题，合计 100 分，30 步交互拆解）
- * 覆盖：分段函数可导求参、渐近线、函数性态与拐点、被积函数含 x 变限积分、
- * 循环分部积分、区间再现定积分、面积与旋转体体积、反常积分、积分中值+罗尔证明、积分因子辅助函数证明。
+ * 大学《高等数学（上）》经典高频期末大题精选（13 道完整真题，合计 130 分，含全 4 章）
  *
  * 规范：全部 LaTeX 字符串均使用 String.raw，严禁包含外层 $ 或 $$ 定界符，纯文本严禁包含 ** 或 $。
  */
-export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
+export const CLASSIC_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
   // =========================================================================
   // 1. 含参分段函数连续性与可导性（高校期末高频计算大题 · 10 分）
   // =========================================================================
@@ -3309,10 +3345,24 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
   },
 ];
 
+/**
+ * 汇总全部期末真题：近 3 年完整 100 分历年真题原卷（26 题块 / 300 分）+ 13 道经典精选大题（130 分），
+ * 合计 39 个真题题块 / 430 分。
+ */
+export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
+  ...PAPER_2425_PROBLEMS,
+  ...PAPER_2324_PROBLEMS,
+  ...PAPER_2223_PROBLEMS,
+  ...CLASSIC_EXAM_PROBLEMS,
+];
+
 // ===========================================================================
 // 模拟小卷组卷预设（供「期末实战演练 → 模拟小卷」抽题计时使用）
 // ===========================================================================
 export type MockExamPresetId =
+  | 'paper_2425'
+  | 'paper_2324'
+  | 'paper_2223'
   | 'standard_5'
   | 'calc_sprint_4'
   | 'series_sprint_3'
@@ -3326,21 +3376,49 @@ export interface MockExamPreset {
   questionCount: number;
   suggestedMinutes: number;
   badge: string;
+  isAuthenticPaper?: boolean;
 }
 
 export const MOCK_EXAM_PRESETS: readonly MockExamPreset[] = [
+  {
+    id: 'paper_2425',
+    title: '2024–2025 学年期末真题全卷',
+    subtitle: '完整还原 100 分真题卷：填空 4 题(16分) + 选择 4 题(16分) + 三阶无穷小、切线最小面积、单调极值、1^∞极限、分部积分、arctan 幂级数展开与周期函数零点证明',
+    questionCount: PAPER_2425_PROBLEMS.length,
+    suggestedMinutes: 100,
+    badge: '100 分原卷 · 24–25',
+    isAuthenticPaper: true,
+  },
+  {
+    id: 'paper_2324',
+    title: '2023–2024 学年期末真题全卷',
+    subtitle: '完整还原 100 分真题卷：选择 4 题(16分) + 填空 4 题(16分) + 对称奇偶积分、参数二阶导、等价无穷小求参、x-3 幂级数、抛物线切线面积、变限积分方程与双中值证明',
+    questionCount: PAPER_2324_PROBLEMS.length,
+    suggestedMinutes: 100,
+    badge: '100 分原卷 · 23–24',
+    isAuthenticPaper: true,
+  },
+  {
+    id: 'paper_2223',
+    title: '2022–2023 学年期末真题全卷',
+    subtitle: '完整还原 100 分真题卷：填空 6 题(24分) + 间断点分类、对数求导、面积与绕 y 轴体积、有理与三角积分、麦克劳林展开、函数性态与渐近线、积分因子罗尔证明',
+    questionCount: PAPER_2223_PROBLEMS.length,
+    suggestedMinutes: 100,
+    badge: '100 分原卷 · 22–23',
+    isAuthenticPaper: true,
+  },
   {
     id: 'standard_5',
     title: '全 4 章标准期末全真小卷',
     subtitle: '模拟真实卷面比例：1 极限/导数 + 1 积分/几何 + 1 无穷级数 + 1 综合计算 + 1 压轴证明（随机抽题）',
     questionCount: 5,
     suggestedMinutes: 40,
-    badge: '推荐 · 5 题',
+    badge: '随机抽题 · 5 题',
   },
   {
     id: 'calc_sprint_4',
     title: '高频计算速通卷',
-    subtitle: '从全 4 章必拿分计算大题中随机抽取 4 题（含极限、渐近线、变限积分、分部/区间再现、级数审敛与求和）',
+    subtitle: '从全库必拿分计算大题中随机抽取 4 题（含极限、渐近线、变限积分、分部/区间再现、级数审敛与求和）',
     questionCount: 4,
     suggestedMinutes: 30,
     badge: '计算专练 · 4 题',
@@ -3363,11 +3441,11 @@ export const MOCK_EXAM_PRESETS: readonly MockExamPreset[] = [
   },
   {
     id: 'full_100',
-    title: '全 4 章完整期末大题全卷',
-    subtitle: '涵盖本库全部 13 道高校期末大题（含第 4 章无穷级数），完整检验高数上册全章实战能力',
-    questionCount: 13,
+    title: '经典精选 13 道期末大题全卷',
+    subtitle: '涵盖本库全部 13 道经典高频大题（含第 4 章无穷级数），完整检验高数上册全章实战能力',
+    questionCount: CLASSIC_EXAM_PROBLEMS.length,
     suggestedMinutes: 95,
-    badge: '全卷 130 分 · 13 题',
+    badge: '精选全卷 · 13 题',
   },
 ] as const;
 
@@ -3380,12 +3458,22 @@ export function buildMockExamPaper(
   const byId = (id: string) =>
     FINAL_EXAM_PROBLEMS.find((p) => p.id === id);
 
+  if (presetId === 'paper_2425') {
+    return [...PAPER_2425_PROBLEMS];
+  }
+  if (presetId === 'paper_2324') {
+    return [...PAPER_2324_PROBLEMS];
+  }
+  if (presetId === 'paper_2223') {
+    return [...PAPER_2223_PROBLEMS];
+  }
+
   if (presetId === 'full_100') {
-    return [...FINAL_EXAM_PROBLEMS];
+    return [...CLASSIC_EXAM_PROBLEMS];
   }
 
   if (presetId === 'series_sprint_3') {
-    return FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '无穷级数');
+    return CLASSIC_EXAM_PROBLEMS.filter((p) => p.categoryTag === '无穷级数');
   }
 
   if (presetId === 'calc_sprint_4') {
@@ -3410,14 +3498,20 @@ export function buildMockExamPaper(
   // standard_5: 1 limit/deriv + 1 integral + 1 series + 1 extra calc/app + 1 proof
   const ch12Pick = shuffleArray(
     FINAL_EXAM_PROBLEMS.filter(
-      (p) => p.categoryTag === '极限与连续' || p.categoryTag === '导数与微分',
+      (p) =>
+        p.examSection !== '选填小题' &&
+        (p.categoryTag === '极限与连续' || p.categoryTag === '导数与微分'),
     ),
   )[0];
   const integralPick = shuffleArray(
-    FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '积分与应用'),
+    FINAL_EXAM_PROBLEMS.filter(
+      (p) => p.examSection !== '选填小题' && p.categoryTag === '积分与应用',
+    ),
   )[0];
   const seriesPick = shuffleArray(
-    FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '无穷级数'),
+    FINAL_EXAM_PROBLEMS.filter(
+      (p) => p.examSection !== '选填小题' && p.categoryTag === '无穷级数',
+    ),
   )[0];
   const proofPick = shuffleArray(
     FINAL_EXAM_PROBLEMS.filter((p) => p.examSection === '证明大题'),
@@ -3429,7 +3523,10 @@ export function buildMockExamPaper(
   );
   const extraPick = shuffleArray(
     FINAL_EXAM_PROBLEMS.filter(
-      (p) => !usedIds.has(p.id) && p.examSection !== '证明大题',
+      (p) =>
+        !usedIds.has(p.id) &&
+        p.examSection !== '选填小题' &&
+        p.examSection !== '证明大题',
     ),
   )[0];
 

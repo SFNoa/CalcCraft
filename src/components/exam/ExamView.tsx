@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import {
   buildMockExamPaper,
+  CLASSIC_EXAM_PROBLEMS,
+  EXAM_PAPER_YEARS,
   EXAM_SECTIONS,
   FINAL_EXAM_PROBLEMS,
   MOCK_EXAM_PRESETS,
@@ -35,6 +37,7 @@ import type {
 } from '../../types/storage';
 import {
   computeExamProblemScore,
+  type ExamPaperYear,
   type ExamSection,
   type FinalExamProblem,
 } from '../../types/trigger';
@@ -109,6 +112,9 @@ export function ExamView({
   onRecordProblemResult,
   onFinishMockPaper,
 }: ExamViewProps) {
+  const [selectedYear, setSelectedYear] = useState<
+    'all' | ExamPaperYear | 'classic'
+  >('all');
   const [selectedSection, setSelectedSection] = useState<ExamSection | 'all'>(
     'all',
   );
@@ -148,12 +154,27 @@ export function ExamView({
     }
   }, [activeSubTab]);
 
-  const filteredProblems = useMemo(() => {
-    if (selectedSection === 'all') {
+  const yearScopedProblems = useMemo(() => {
+    if (selectedYear === 'all') {
       return FINAL_EXAM_PROBLEMS;
     }
-    return FINAL_EXAM_PROBLEMS.filter((p) => p.examSection === selectedSection);
-  }, [selectedSection]);
+    if (selectedYear === 'classic') {
+      return CLASSIC_EXAM_PROBLEMS;
+    }
+    return FINAL_EXAM_PROBLEMS.filter((p) => p.examYear === selectedYear);
+  }, [selectedYear]);
+
+  const filteredProblems = useMemo(() => {
+    if (selectedSection === 'all') {
+      return yearScopedProblems;
+    }
+    return yearScopedProblems.filter((p) => p.examSection === selectedSection);
+  }, [yearScopedProblems, selectedSection]);
+
+  const activeYearMeta = useMemo(
+    () => EXAM_PAPER_YEARS.find((y) => y.id === selectedYear) ?? null,
+    [selectedYear],
+  );
 
   const activeProblem: FinalExamProblem | null = useMemo(
     () => FINAL_EXAM_PROBLEMS.find((p) => p.id === activeProblemId) ?? null,
@@ -729,7 +750,9 @@ export function ExamView({
 
               <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3.5">
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  共 {preset.questionCount} 道真实期末大题
+                  {preset.isAuthenticPaper
+                    ? `共 ${preset.questionCount} 个题块 · 完整 100 分原卷`
+                    : `共 ${preset.questionCount} 道真实期末大题`}
                 </span>
                 <button
                   type="button"
@@ -737,7 +760,7 @@ export function ExamView({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-500 cursor-pointer"
                 >
                   <Play className="h-3.5 w-3.5" />
-                  <span>抽题开考</span>
+                  <span>{preset.isAuthenticPaper ? '整卷开考' : '抽题开考'}</span>
                 </button>
               </div>
             </article>
@@ -859,30 +882,121 @@ export function ExamView({
       </section>
 
       {/* Filter & Actions Bar */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+      <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
+        {/* Academic Year / Paper Set Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedYear('all')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                selectedYear === 'all'
+                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                  : 'bg-[var(--bg-canvas)] text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              全部真题 ({FINAL_EXAM_PROBLEMS.length})
+            </button>
+            {EXAM_PAPER_YEARS.map((yr) => {
+              const active = selectedYear === yr.id;
+              return (
+                <button
+                  key={yr.id}
+                  type="button"
+                  onClick={() => setSelectedYear(yr.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-[var(--bg-canvas)] text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {yr.shortLabel} ({yr.totalPoints}分)
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSelectedYear('classic')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                selectedYear === 'classic'
+                  ? 'bg-amber-600 text-white shadow-xs'
+                  : 'bg-[var(--bg-canvas)] text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              经典精选 ({CLASSIC_EXAM_PROBLEMS.length})
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {activeYearMeta ? (
+              <button
+                type="button"
+                onClick={() => startMockPaper(activeYearMeta.presetId)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-500 cursor-pointer"
+              >
+                <GraduationCap className="h-3.5 w-3.5" />
+                <span>整套 {activeYearMeta.shortLabel} 开考（100分）</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => startMockPaper('paper_2425')}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-500 cursor-pointer"
+              >
+                <GraduationCap className="h-3.5 w-3.5" />
+                <span>开考最新 24–25 真题全卷</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAiSettingsOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                isAiConfigured
+                  ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-slate-600 hover:border-indigo-400 dark:text-slate-300'
+              }`}
+            >
+              {isAiConfigured ? (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  <span>AI：{aiConfig.model}</span>
+                </>
+              ) : (
+                <>
+                  <Settings2 className="h-3.5 w-3.5" />
+                  <span>配置 AI 判题</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Section Type Filter */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setSelectedSection('all')}
-            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
               selectedSection === 'all'
-                ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                ? 'bg-amber-600 text-white shadow-xs'
                 : 'bg-[var(--bg-canvas)] text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
             }`}
           >
-            全部真题 ({FINAL_EXAM_PROBLEMS.length})
+            全题型 ({yearScopedProblems.length})
           </button>
           {EXAM_SECTIONS.map((sec) => {
-            const count = FINAL_EXAM_PROBLEMS.filter(
+            const count = yearScopedProblems.filter(
               (p) => p.examSection === sec,
             ).length;
+            if (count === 0) return null;
             const active = selectedSection === sec;
             return (
               <button
                 key={sec}
                 type="button"
                 onClick={() => setSelectedSection(sec)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                   active
                     ? 'bg-amber-600 text-white shadow-xs'
                     : 'bg-[var(--bg-canvas)] text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -892,39 +1006,6 @@ export function ExamView({
               </button>
             );
           })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => startMockPaper('standard_5')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-500 cursor-pointer"
-          >
-            <GraduationCap className="h-3.5 w-3.5" />
-            <span>一键开考 5 题全真卷</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAiSettingsOpen(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              isAiConfigured
-                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-slate-600 hover:border-indigo-400 dark:text-slate-300'
-            }`}
-          >
-            {isAiConfigured ? (
-              <>
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span>AI：{aiConfig.model}</span>
-              </>
-            ) : (
-              <>
-                <Settings2 className="h-3.5 w-3.5" />
-                <span>配置 AI 判题</span>
-              </>
-            )}
-          </button>
         </div>
       </section>
 
@@ -950,6 +1031,11 @@ export function ExamView({
                     <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
                       {problem.examSection}
                     </span>
+                    {problem.examYear && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {problem.examYear}
+                      </span>
+                    )}
                     <DifficultyStars level={problem.difficulty} />
                   </div>
 

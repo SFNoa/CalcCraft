@@ -33,14 +33,18 @@ export interface TriggerProblem {
   summaryFormulaTex?: string;
 }
 
-export type ExamSection = '计算大题' | '应用大题' | '证明大题';
+export type ExamSection = '选填小题' | '计算大题' | '应用大题' | '证明大题';
+
+export type ExamPaperYear = '2024-2025' | '2023-2024' | '2022-2023';
 
 export interface FinalExamProblem extends TriggerProblem {
-  /** Authentic final-exam question type (计算大题 / 应用大题 / 证明大题) */
+  /** Authentic final-exam question type (选填小题 / 计算大题 / 应用大题 / 证明大题) */
   examSection: ExamSection;
-  /** Real exam paper point value (e.g. 8, 10, 12) */
+  /** Optional authentic exam academic year tag (e.g. '2024-2025') */
+  examYear?: ExamPaperYear;
+  /** Real exam paper point value (e.g. 6, 8, 10, 12, 16, 24) */
   points: number;
-  /** Short exam source badge (e.g. '高校期末真题 · 渐近线') */
+  /** Short exam source badge (e.g. '2024–2025 期末真题 · 幂级数') */
   examTag: string;
 }
 
