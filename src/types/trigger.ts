@@ -23,7 +23,7 @@ export interface TriggerProblem {
   id: string;
   title: string;
   categoryTag: string;
-  /** Optional authentic university final-exam badge (e.g. '同济/高校期末真题 · 渐近线') */
+  /** Optional authentic university final-exam badge (e.g. '高校期末真题 · 渐近线') */
   examTag?: string;
   difficulty: 1 | 2 | 3;
   problemStatement: readonly RichTextSegment[];
@@ -40,7 +40,7 @@ export interface FinalExamProblem extends TriggerProblem {
   examSection: ExamSection;
   /** Real exam paper point value (e.g. 8, 10, 12) */
   points: number;
-  /** Short exam source badge (e.g. '同济/高校期末真题 · 渐近线') */
+  /** Short exam source badge (e.g. '高校期末真题 · 渐近线') */
   examTag: string;
 }
 

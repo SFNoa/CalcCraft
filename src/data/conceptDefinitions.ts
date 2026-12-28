@@ -10,7 +10,7 @@ const m = (tex: string): RichTextSegment => ({ tex });
  * Conventions:
  * - Strictly uses `String.raw` with no outer `$`/`$$` delimiters.
  * - No raw `$` or Markdown `**` in plain-text segments.
- * - Concavity follows the mainstream Tongji (同济) textbook convention:
+ * - Concavity follows the mainstream domestic engineering calculus convention:
  *   f''(x) > 0 => 凹 (∪ bowl upward), f''(x) < 0 => 凸 (∩ arch downward),
  *   with an explicit note about alternative Western/analysis naming.
  */
@@ -688,9 +688,9 @@ export const CONCEPT_DEFINITIONS: readonly FormulaItem[] = [
     id: 'cd-ch2-concavity',
     category: 'concept_ch2',
     cardKind: 'concept',
-    title: '曲线凹凸性的二阶导判定（同济约定）',
+    title: '曲线凹凸性的二阶导判定',
     promptLead: [
-      '按国内同济版《高等数学》约定，直接看二阶导 ',
+      '按国内主流工科《高等数学》教材约定，直接看二阶导 ',
       m(String.raw`f''(x)`),
       ' 的正负号，曲线分别是凹还是凸？',
     ],
@@ -714,11 +714,11 @@ export const CONCEPT_DEFINITIONS: readonly FormulaItem[] = [
       m(String.raw`y = x^2`),
       '（碗口 ∪，',
       m(String.raw`y'' = 2 > 0`),
-      '，同济叫「凹」）和 ',
+      '，称「凹 / 下凸」）和 ',
       m(String.raw`y = -x^2`),
       '（拱桥 ∩，',
       m(String.raw`y'' = -2 < 0`),
-      '，同济叫「凸」）。注：欧美与部分数分教材中称 ∪ 为「凸（下凸）」，答题时按本校同济口径写，心里记准 ∪/∩ 图形就不会晕！',
+      '，称「凸 / 上凸」）。注：欧美与部分数分教材中称 ∪ 为「凸」，答题时按本校工科教材口径写，心里记准 ∪/∩ 图形就不会晕！',
     ],
     pitfall: [
       '一阶导管「升降（单调）」，二阶导管「弯向（凹凸）」，别把一阶导和二阶导的功能张冠李戴！',

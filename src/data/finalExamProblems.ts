@@ -286,7 +286,7 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
   },
 
   // =========================================================================
-  // 2. 曲线的渐近线全套求解（同济/高校期末高频真题）
+  // 2. 曲线的渐近线全套求解（高校期末高频真题）
   // =========================================================================
   {
     id: 'fe-asymptote-xex',
@@ -294,7 +294,7 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
     categoryTag: '导数与微分',
     examSection: '计算大题',
     points: 8,
-    examTag: '同济/高校期末真题 · 渐近线',
+    examTag: '高校期末真题 · 渐近线',
     difficulty: 2,
     problemStatement: ['求曲线的所有渐近线（铅直、水平、斜渐近线均需排查）：'],
     problemTex: String.raw`y = x\,e^{\frac{1}{x}}`,
@@ -806,7 +806,7 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
             ],
             isCorrect: false,
             pitfallFeedback: [
-              '同济教材凹凸定义记反了！记忆口诀：「',
+              '凹凸定义记反了！记忆口诀：「',
               m(String.raw`f'' > 0`),
               ' 像笑脸 ∪ 开口向上是凹（如 ',
               m(String.raw`y = x^2`),
@@ -831,7 +831,7 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
   },
 
   // =========================================================================
-  // 4. 被积函数含 x 的变限积分极限（985/同济期末真题）
+  // 4. 被积函数含 x 的变限积分极限（高校期末高频真题）
   // =========================================================================
   {
     id: 'fe-var-integ-x-limit',
@@ -839,7 +839,7 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
     categoryTag: '积分与应用',
     examSection: '计算大题',
     points: 10,
-    examTag: '985/同济期末真题 · 变限积分',
+    examTag: '高校期末真题 · 变限积分',
     difficulty: 3,
     problemStatement: [
       '求下列含变上限积分的极限（注意被积函数中夹带了 ',
@@ -1309,7 +1309,7 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
   },
 
   // =========================================================================
-  // 6. 定积分「区间再现」明星真题（同济/高校期末压轴计算 · 10 分）
+  // 6. 定积分「区间再现」明星真题（高校期末压轴计算 · 10 分）
   // =========================================================================
   {
     id: 'fe-interval-reappear-xsinx',
@@ -2588,6 +2588,725 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
       ' 套拉格朗日）」。',
     ],
   },
+
+  // =========================================================================
+  // 11. 任意项级数绝对收敛与条件收敛判定（高校期末高频计算 · 10 分）
+  // =========================================================================
+  {
+    id: 'fe-series-cond-conv',
+    title: '交错级数绝对收敛与条件收敛判定',
+    categoryTag: '无穷级数',
+    examSection: '计算大题',
+    points: 10,
+    examTag: '高校期末真题 · 级数审敛',
+    difficulty: 2,
+    problemStatement: ['判别下列任意项级数是绝对收敛、条件收敛还是发散，并写出完整判别依据：'],
+    problemTex: String.raw`\sum_{n=1}^{\infty} \frac{(-1)^{n-1}\,n}{n^2 + 1}`,
+    steps: [
+      {
+        id: 'fe11-s1',
+        stepTitle: '第 1 步：先套绝对值，检验正项级数的敛散性',
+        prompt: [
+          '面对正负交替级数，标准第一步是先加绝对值考察正项级数 ',
+          m(String.raw`\sum_{n=1}^{\infty} \frac{n}{n^2 + 1}`),
+          '。选哪种审敛法最稳妥？',
+        ],
+        currentStateTex: String.raw`\sum_{n=1}^{\infty} \frac{(-1)^{n-1}\,n}{n^2 + 1} \;\longrightarrow\; \sum_{n=1}^{\infty} \frac{n}{n^2 + 1}`,
+        signalKeywords: [['先查绝对值级数'], ['极限比较法'], ['调和级数基准']],
+        options: [
+          {
+            id: 'fe11-s1-a',
+            label: [
+              '与调和级数 ',
+              m(String.raw`\sum_{n=1}^{\infty} \frac{1}{n}`),
+              ' 做极限比较：',
+              m(String.raw`\lim_{n\to\infty}\frac{n/(n^2+1)}{1/n} = 1 > 0`),
+              '，因调和级数发散，故绝对值级数发散',
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`\lim_{n\to\infty}\frac{\frac{n}{n^2+1}}{\frac{1}{n}} = \lim_{n\to\infty}\frac{n^2}{n^2+1} = 1 \implies \sum_{n=1}^{\infty}\frac{n}{n^2+1}\text{ 发散}`,
+            stepExplanation: [
+              '抓大头 ',
+              m(String.raw`\frac{n}{n^2+1} \sim \frac{1}{n}`),
+              '，一秒锁定与调和级数做极限比较，证明绝对值级数发散！',
+            ],
+          },
+          {
+            id: 'fe11-s1-b',
+            label: [
+              '直接用比值法计算 ',
+              m(String.raw`\lim_{n\to\infty} \frac{u_{n+1}}{u_n}`),
+              '，立即得出绝对值级数发散',
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '对纯多项式分式用比值法必然算出 ',
+              m(String.raw`\rho = 1`),
+              '，比值判别法直接失效！此类题必须用比较法（抓最高次幂比 ',
+              m(String.raw`p`),
+              '-级数）。',
+            ],
+          },
+          {
+            id: 'fe11-s1-c',
+            label: [
+              '因 ',
+              m(String.raw`\lim_{n\to\infty} \frac{n}{n^2+1} = 0`),
+              '，故绝对值级数收敛，原级数绝对收敛',
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '踩中经典逻辑大坑！通项趋于 ',
+              m(String.raw`0`),
+              ' 只是级数收敛的「必要条件」而非充分条件（调和级数 ',
+              m(String.raw`\sum \frac{1}{n}`),
+              ' 就是著名反例）。',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'fe11-s2',
+        stepTitle: '第 2 步：对原交错级数检验莱布尼茨判别法的两个条件',
+        prompt: [
+          '已知绝对值级数发散，接着用莱布尼茨判别法检验原级数 ',
+          m(String.raw`\sum_{n=1}^{\infty} (-1)^{n-1} u_n`),
+          '（',
+          m(String.raw`u_n = \frac{n}{n^2+1}`),
+          '），如何严谨说明 ',
+          m(String.raw`u_n`),
+          ' 单调递减且趋于 ',
+          m(String.raw`0`),
+          '？',
+        ],
+        currentStateTex: String.raw`\sum_{n=1}^{\infty} \frac{n}{n^2 + 1}\text{ 发散},\qquad u_n = \frac{n}{n^2 + 1}`,
+        signalKeywords: [['莱布尼茨双条件'], ['求导证单调递减'], ['通项极限为 0']],
+        options: [
+          {
+            id: 'fe11-s2-a',
+            label: [
+              '设 ',
+              m(String.raw`f(x) = \frac{x}{x^2+1}`),
+              '，当 ',
+              m(String.raw`x \ge 1`),
+              ' 时 ',
+              m(String.raw`f'(x) = \frac{1 - x^2}{(x^2+1)^2} \le 0`),
+              '，故 ',
+              m(String.raw`u_n`),
+              ' 单调递减；且 ',
+              m(String.raw`\lim_{n\to\infty} u_n = 0`),
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`f'(x) = \frac{1 - x^2}{(x^2+1)^2} \le 0\;(x \ge 1) \implies u_{n+1} \le u_n,\quad \lim_{n\to\infty}\frac{n}{n^2+1} = 0`,
+            stepExplanation: [
+              '非常规范！期末阅卷对「单调递减」有明确步骤分，借助连续函数求导（或作差 ',
+              m(String.raw`u_{n+1} - u_n < 0`),
+              '）证明最不容易丢分。',
+            ],
+          },
+          {
+            id: 'fe11-s2-b',
+            label: [
+              '只需验证 ',
+              m(String.raw`\lim_{n\to\infty} \frac{n}{n^2+1} = 0`),
+              '，无需检验单调性即可直接由莱布尼茨法判收敛',
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '会扣步骤分！莱布尼茨判别法必须同时验证「单调递减」和「极限为 ',
+              m(String.raw`0`),
+              '」两条，缺一不可。',
+            ],
+          },
+          {
+            id: 'fe11-s2-c',
+            label: [
+              '求导得 ',
+              m(String.raw`f'(x) = \frac{x^2 + 1}{(x^2+1)^2} > 0`),
+              '，故 ',
+              m(String.raw`u_n`),
+              ' 递增，原级数发散',
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '商求导分子减号算错了：',
+              m(String.raw`(x)'(x^2+1) - x(2x) = 1 - x^2`),
+              '，在 ',
+              m(String.raw`x \ge 1`),
+              ' 时是小于等于 ',
+              m(String.raw`0`),
+              ' 的！',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'fe11-s3',
+        stepTitle: '第 3 步：综合两步结果，下达最终审敛结论',
+        prompt: [
+          '已经证得 ',
+          m(String.raw`\sum_{n=1}^{\infty} |a_n|`),
+          ' 发散，且原级数 ',
+          m(String.raw`\sum_{n=1}^{\infty} a_n`),
+          ' 收敛，最终结论应如何表述？',
+        ],
+        currentStateTex: String.raw`\sum_{n=1}^{\infty}|a_n|\text{ 发散},\qquad u_{n+1} \le u_n,\quad \lim_{n\to\infty} u_n = 0`,
+        signalKeywords: [['绝对值发散 + 原级数收敛'], ['条件收敛']],
+        options: [
+          {
+            id: 'fe11-s3-a',
+            label: ['由莱布尼茨判别法原级数收敛，又绝对值级数发散，故原级数为「条件收敛」'],
+            isCorrect: true,
+            stepResultTex: String.raw`\sum_{n=1}^{\infty}\left|\frac{(-1)^{n-1}n}{n^2+1}\right|\text{ 发散},\;\sum_{n=1}^{\infty}\frac{(-1)^{n-1}n}{n^2+1}\text{ 收敛} \implies \text{条件收敛}`,
+            stepExplanation: ['满分拿下！流程清晰、定理齐全，是期末级数判敛的教科书级答题模板。'],
+          },
+          {
+            id: 'fe11-s3-b',
+            label: ['因绝对值级数发散，故原级数也一定发散'],
+            isCorrect: false,
+            pitfallFeedback: [
+              '弄反了逻辑方向！「绝对收敛 ⇒ 原级数收敛」，但绝对值级数发散时，原级数仍有可能靠正负抵消而条件收敛。',
+            ],
+          },
+          {
+            id: 'fe11-s3-c',
+            label: ['因原级数收敛且满足莱布尼茨条件，故原级数为「绝对收敛」'],
+            isCorrect: false,
+            pitfallFeedback: [
+              '绝对收敛必须要求加绝对值后的 ',
+              m(String.raw`\sum |a_n|`),
+              ' 收敛，这里它与调和级数同阶发散，只能是条件收敛。',
+            ],
+          },
+        ],
+      },
+    ],
+    summaryFormulaTex: String.raw`\sum\frac{n}{n^2+1}\text{（与 }\sum\frac{1}{n}\text{ 等价发散）},\quad u_n\downarrow 0 \implies \text{条件收敛}`,
+    summaryTakeaway: [
+      '任意项级数标准答题两步走：① 先加绝对值判 ',
+      m(String.raw`\sum |a_n|`),
+      '（收敛直接写绝对收敛收工）；② 若发散再对原级数用莱布尼茨法（务必写出「求导证递减」+「极限为 0」两步）得条件收敛。',
+    ],
+  },
+
+  // =========================================================================
+  // 12. 幂级数收敛域、和函数与数项级数求和（高校期末压轴计算 · 10 分）
+  // =========================================================================
+  {
+    id: 'fe-power-series-sum',
+    title: '幂级数收敛域、和函数与数项级数求和',
+    categoryTag: '无穷级数',
+    examSection: '计算大题',
+    points: 10,
+    examTag: '高校期末压轴 · 幂级数求和',
+    difficulty: 3,
+    problemStatement: [
+      '求幂级数 ',
+      m(String.raw`\sum_{n=1}^{\infty} \frac{x^n}{n\cdot 2^n}`),
+      ' 的收敛域与和函数 ',
+      m(String.raw`S(x)`),
+      '，并由此计算数项级数 ',
+      m(String.raw`\sum_{n=1}^{\infty} \frac{1}{n\cdot 2^n}`),
+      ' 的和：',
+    ],
+    problemTex: String.raw`S(x) = \sum_{n=1}^{\infty} \frac{x^n}{n\cdot 2^n}`,
+    steps: [
+      {
+        id: 'fe12-s1',
+        stepTitle: '第 1 步：求收敛半径 R 并单独检验两个端点',
+        prompt: [
+          '记系数 ',
+          m(String.raw`a_n = \frac{1}{n\cdot 2^n}`),
+          '，先算收敛半径 ',
+          m(String.raw`R`),
+          '，再分别代入 ',
+          m(String.raw`x = \pm R`),
+          ' 确定收敛域：',
+        ],
+        currentStateTex: String.raw`S(x) = \sum_{n=1}^{\infty} \frac{x^n}{n\cdot 2^n},\qquad a_n = \frac{1}{n\cdot 2^n}`,
+        signalKeywords: [['前除后求 R'], ['端点 ', m(String.raw`x = \pm 2`), ' 逐一检验'], ['左闭右开']],
+        options: [
+          {
+            id: 'fe12-s1-a',
+            label: [
+              m(String.raw`R = \lim_{n\to\infty}\left|\frac{a_n}{a_{n+1}}\right| = 2`),
+              '；',
+              m(String.raw`x = 2`),
+              ' 为调和级数发散，',
+              m(String.raw`x = -2`),
+              ' 为交错调和级数收敛，故收敛域为 ',
+              m(String.raw`[-2, 2)`),
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`R = \lim_{n\to\infty}\frac{2(n+1)}{n} = 2,\quad x=2\text{ 发散},\; x=-2\text{ 收敛} \implies \text{收敛域 } [-2, 2)`,
+            stepExplanation: [
+              '精准无误！端点检验是幂级数大题必查采分点（通常占 2～3 分），绝不能漏写。',
+            ],
+          },
+          {
+            id: 'fe12-s1-b',
+            label: [
+              m(String.raw`R = 2`),
+              '，收敛域直接写开区间 ',
+              m(String.raw`(-2, 2)`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '把「收敛区间」和「收敛域」混为一谈了！必须把 ',
+              m(String.raw`x = -2`),
+              ' 和 ',
+              m(String.raw`x = 2`),
+              ' 代回原级数检验，左侧 ',
+              m(String.raw`x = -2`),
+              ' 是收敛的！',
+            ],
+          },
+          {
+            id: 'fe12-s1-c',
+            label: [
+              m(String.raw`R = \lim_{n\to\infty}\left|\frac{a_{n+1}}{a_n}\right| = \frac{1}{2}`),
+              '，收敛域为 ',
+              m(String.raw`\left[-\frac{1}{2}, \frac{1}{2}\right)`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '把 ',
+              m(String.raw`\rho`),
+              ' 和 ',
+              m(String.raw`R = \frac{1}{\rho}`),
+              ' 倒反了！记住 ',
+              m(String.raw`R = \lim |a_n / a_{n+1}|`),
+              '（前除后）是 ',
+              m(String.raw`2`),
+              ' 不是 ',
+              m(String.raw`\frac{1}{2}`),
+              '。',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'fe12-s2',
+        stepTitle: '第 2 步：在 (-2, 2) 内逐项求导消去分母 n，再积分还原 S(x)',
+        prompt: [
+          '看到通项分母上有 ',
+          m(String.raw`n`),
+          ' 且分子是 ',
+          m(String.raw`x^n`),
+          '，在 ',
+          m(String.raw`(-2, 2)`),
+          ' 内先逐项求导再积分，得到什么和函数？',
+        ],
+        currentStateTex: String.raw`S(x) = \sum_{n=1}^{\infty}\frac{x^n}{n\cdot 2^n},\qquad x \in [-2, 2)`,
+        signalKeywords: [['分母有 n 先求导'], ['等比级数求和'], [m(String.raw`S(0) = 0`), ' 积分还原']],
+        options: [
+          {
+            id: 'fe12-s2-a',
+            label: [
+              m(String.raw`S'(x) = \sum_{n=1}^{\infty}\frac{x^{n-1}}{2^n} = \frac{1}{2-x}`),
+              '，再由 ',
+              m(String.raw`S(0)=0`),
+              ' 积分得 ',
+              m(String.raw`S(x) = \int_0^x \frac{dt}{2-t} = -\ln\left(1 - \frac{x}{2}\right)`),
+              '，',
+              m(String.raw`x \in [-2, 2)`),
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`S'(x) = \frac{1}{2}\cdot\frac{1}{1-\frac{x}{2}} = \frac{1}{2-x} \implies S(x) = \int_0^x \frac{dt}{2-t} = -\ln\left(1-\frac{x}{2}\right)`,
+            stepExplanation: [
+              '太顺了！且由阿贝尔定理，左端点 ',
+              m(String.raw`x=-2`),
+              ' 处连续延拓仍成立（',
+              m(String.raw`S(-2) = -\ln 2`),
+              '），所以公式在整段 ',
+              m(String.raw`[-2, 2)`),
+              ' 都成立！',
+            ],
+          },
+          {
+            id: 'fe12-s2-b',
+            label: [
+              m(String.raw`S'(x) = \frac{1}{2-x}`),
+              '，积分得 ',
+              m(String.raw`S(x) = \ln(2-x)`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '犯了两个经典错：① 漏了 ',
+              m(String.raw`d(2-t) = -dt`),
+              ' 的负号；② 没代入下限 ',
+              m(String.raw`t=0`),
+              '（',
+              m(String.raw`\ln(2-0) = \ln 2 \ne 0`),
+              '，而 ',
+              m(String.raw`S(0)`),
+              ' 必须等于 ',
+              m(String.raw`0`),
+              '）！',
+            ],
+          },
+          {
+            id: 'fe12-s2-c',
+            label: [
+              '先对原级数逐项积分，得到 ',
+              m(String.raw`\sum_{n=1}^{\infty} \frac{x^{n+1}}{n(n+1)2^n}`),
+              ' 再求导',
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '方向反啦！分母已经有 ',
+              m(String.raw`n`),
+              '，应该「求导消去分母的 ',
+              m(String.raw`n`),
+              '」变成等比级数；只有分子出现 ',
+              m(String.raw`n`),
+              ' 时才先积分消去分子！',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'fe12-s3',
+        stepTitle: '第 3 步：令 x = 1 代入和函数求数项级数精确和',
+        prompt: [
+          '检验 ',
+          m(String.raw`x = 1`),
+          ' 是否落在收敛域 ',
+          m(String.raw`[-2, 2)`),
+          ' 内，并代入 ',
+          m(String.raw`S(x)`),
+          ' 得出最终数值：',
+        ],
+        currentStateTex: String.raw`S(x) = -\ln\left(1 - \frac{x}{2}\right),\qquad x \in [-2, 2)`,
+        signalKeywords: [['验证 ', m(String.raw`x = 1`), ' 在收敛域内'], ['代入 ', m(String.raw`S(1)`), ' 化简对数']],
+        options: [
+          {
+            id: 'fe12-s3-a',
+            label: [
+              '因 ',
+              m(String.raw`1 \in [-2, 2)`),
+              '，故 ',
+              m(String.raw`\sum_{n=1}^{\infty}\frac{1}{n\cdot 2^n} = S(1) = -\ln\left(1 - \frac{1}{2}\right) = \ln 2`),
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`\sum_{n=1}^{\infty}\frac{1}{n\cdot 2^n} = S(1) = -\ln\frac{1}{2} = \ln 2`,
+            stepExplanation: ['干净利落拿下 10 分！这种「求收敛域 + 求和函数 + 代点求数项和」是期末级数最标准的三连问。'],
+          },
+          {
+            id: 'fe12-s3-b',
+            label: [
+              '代入得 ',
+              m(String.raw`S(1) = -\ln 2`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '符号丢啦！',
+              m(String.raw`-\ln\left(\frac{1}{2}\right) = -(-\ln 2) = +\ln 2`),
+              '，而且原级数每一项都是正数，和绝不可能是负的！',
+            ],
+          },
+          {
+            id: 'fe12-s3-c',
+            label: [
+              '令 ',
+              m(String.raw`x = \frac{1}{2}`),
+              ' 代入 ',
+              m(String.raw`S(x)`),
+              ' 得 ',
+              m(String.raw`-\ln\frac{3}{4}`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '看清通项结构！原幂级数本身就已经带了 ',
+              m(String.raw`\frac{1}{2^n}`),
+              '，所以只需令 ',
+              m(String.raw`x = 1`),
+              ' 就能得到 ',
+              m(String.raw`\sum \frac{1}{n\cdot 2^n}`),
+              '，再代 ',
+              m(String.raw`x = \frac{1}{2}`),
+              ' 就变成 ',
+              m(String.raw`\frac{1}{4^n}`),
+              ' 了。',
+            ],
+          },
+        ],
+      },
+    ],
+    summaryFormulaTex: String.raw`S(x) = \sum_{n=1}^{\infty}\frac{x^n}{n\cdot 2^n} = -\ln\left(1-\frac{x}{2}\right)\;\bigl(x\in[-2,2)\bigr),\qquad \sum_{n=1}^{\infty}\frac{1}{n\cdot 2^n} = \ln 2`,
+    summaryTakeaway: [
+      '幂级数求和三板斧：「先定收敛域（别漏端点）→ 分母有 ',
+      m(String.raw`n`),
+      ' 先求导、分子有 ',
+      m(String.raw`n`),
+      ' 先积分 → 还原时务必用 ',
+      m(String.raw`\int_0^x`),
+      ' 结合 ',
+      m(String.raw`S(0)`),
+      ' 确定常数」。',
+    ],
+  },
+
+  // =========================================================================
+  // 13. 周期函数傅里叶级数展开与狄利克雷收敛和（高校期末高频应用 · 10 分）
+  // =========================================================================
+  {
+    id: 'fe-fourier-x-series',
+    title: '周期函数傅里叶级数展开与狄利克雷定理求和',
+    categoryTag: '无穷级数',
+    examSection: '应用大题',
+    points: 10,
+    examTag: '高校期末真题 · 傅里叶级数',
+    difficulty: 2,
+    problemStatement: [
+      '设 ',
+      m(String.raw`f(x)`),
+      ' 是周期为 ',
+      m(String.raw`2\pi`),
+      ' 的函数，在 ',
+      m(String.raw`(-\pi, \pi]`),
+      ' 上的表达式为 ',
+      m(String.raw`f(x) = x`),
+      '。将其展开为傅里叶级数，并求级数在 ',
+      m(String.raw`x = \pi`),
+      ' 处的和以及利用 ',
+      m(String.raw`x = \frac{\pi}{2}`),
+      ' 推得交错奇数倒数和：',
+    ],
+    problemTex: String.raw`f(x) = x,\quad x \in (-\pi, \pi],\qquad f(x + 2\pi) = f(x)`,
+    steps: [
+      {
+        id: 'fe13-s1',
+        stepTitle: '第 1 步：先判奇偶性，一秒砍掉一半傅里叶系数',
+        prompt: [
+          '在对称区间 ',
+          m(String.raw`(-\pi, \pi)`),
+          ' 上观察 ',
+          m(String.raw`f(x) = x`),
+          ' 的奇偶性，哪组傅里叶系数直接为 ',
+          m(String.raw`0`),
+          '？',
+        ],
+        currentStateTex: String.raw`f(x) = x,\qquad x \in (-\pi, \pi]`,
+        signalKeywords: [['对称区间奇偶性'], ['奇函数仅留正弦项']],
+        options: [
+          {
+            id: 'fe13-s1-a',
+            label: [
+              m(String.raw`f(x) = x`),
+              ' 在 ',
+              m(String.raw`(-\pi, \pi)`),
+              ' 为奇函数，故 ',
+              m(String.raw`a_0 = 0,\; a_n = 0\;(n \ge 1)`),
+              '，只需算 ',
+              m(String.raw`b_n = \frac{2}{\pi}\int_0^{\pi} x\sin(nx)\,dx`),
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`a_n = 0\;(n=0,1,2,\dots),\qquad b_n = \frac{2}{\pi}\int_0^{\pi} x\sin(nx)\,dx`,
+            stepExplanation: [
+              '漂亮！傅里叶大题第一步永远先看奇偶性，单个端点 ',
+              m(String.raw`x=\pi`),
+              ' 不影响积分值，奇函数直接省去全部 ',
+              m(String.raw`a_n`),
+              ' 计算！',
+            ],
+          },
+          {
+            id: 'fe13-s1-b',
+            label: [
+              '奇函数只剩余弦项，故 ',
+              m(String.raw`b_n = 0`),
+              '，只需计算 ',
+              m(String.raw`a_n`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '记反了！',
+              m(String.raw`\sin(nx)`),
+              ' 才是奇函数、',
+              m(String.raw`\cos(nx)`),
+              ' 是偶函数，所以奇函数展开成「正弦级数」（留 ',
+              m(String.raw`b_n`),
+              '），偶函数展开成「余弦级数」（留 ',
+              m(String.raw`a_n`),
+              '）。',
+            ],
+          },
+          {
+            id: 'fe13-s1-c',
+            label: [
+              '因为区间写的是 ',
+              m(String.raw`(-\pi, \pi]`),
+              ' 不对称，所以不能利用奇偶性，必须从 ',
+              m(String.raw`-\pi`),
+              ' 积到 ',
+              m(String.raw`\pi`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '定积分改变有限个端点处的值完全不影响积分结果，只要在开区间 ',
+              m(String.raw`(-\pi, \pi)`),
+              ' 奇偶对称就能放心用！',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'fe13-s2',
+        stepTitle: '第 2 步：分部积分算出通项系数 b_n 并写出展开式',
+        prompt: [
+          '对 ',
+          m(String.raw`b_n = \frac{2}{\pi}\int_0^{\pi} x\sin(nx)\,dx`),
+          ' 使用分部积分法，整理出 ',
+          m(String.raw`b_n`),
+          ' 的最简通项：',
+        ],
+        currentStateTex: String.raw`a_n = 0,\qquad b_n = \frac{2}{\pi}\int_0^{\pi} x\sin(nx)\,dx`,
+        signalKeywords: [['分部积分'], [m(String.raw`\cos(n\pi) = (-1)^n`)]],
+        options: [
+          {
+            id: 'fe13-s2-a',
+            label: [
+              m(String.raw`b_n = \frac{2}{\pi}\left[-\frac{x\cos(nx)}{n}\right]_0^{\pi} = \frac{2(-1)^{n-1}}{n}`),
+              '，级数为 ',
+              m(String.raw`2\sum_{n=1}^{\infty}\frac{(-1)^{n-1}}{n}\sin(nx)`),
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`b_n = \frac{2(-1)^{n-1}}{n} \implies f(x) \sim 2\sum_{n=1}^{\infty}\frac{(-1)^{n-1}}{n}\sin(nx)`,
+            stepExplanation: [
+              '完全正确！顺手用 ',
+              m(String.raw`n=1`),
+              ' 验算一下：',
+              m(String.raw`b_1 = 2`),
+              '，与 ',
+              m(String.raw`\frac{2}{\pi}\int_0^\pi x\sin x\,dx = 2`),
+              ' 丝毫不差。',
+            ],
+          },
+          {
+            id: 'fe13-s2-b',
+            label: [
+              m(String.raw`b_n = \frac{2(-1)^n}{n}`),
+              '，级数为 ',
+              m(String.raw`2\sum_{n=1}^{\infty}\frac{(-1)^n}{n}\sin(nx)`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '差了一个负号！因为 ',
+              m(String.raw`\int \sin(nx)\,dx = -\frac{1}{n}\cos(nx)`),
+              '，代入上限 ',
+              m(String.raw`\pi`),
+              ' 得 ',
+              m(String.raw`-\cos(n\pi) = -(-1)^n = (-1)^{n-1}`),
+              '。',
+            ],
+          },
+          {
+            id: 'fe13-s2-c',
+            label: [
+              m(String.raw`b_n = \frac{(-1)^{n-1}}{n}`),
+              '（系数前面是 ',
+              m(String.raw`1`),
+              ' 不是 ',
+              m(String.raw`2`),
+              '）',
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '漏了偶函数在对称区间积分翻倍的系数 ',
+              m(String.raw`2`),
+              '：',
+              m(String.raw`b_n = \frac{1}{\pi}\int_{-\pi}^{\pi} x\sin(nx)\,dx = \frac{2}{\pi}\int_0^{\pi} x\sin(nx)\,dx`),
+              '！',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'fe13-s3',
+        stepTitle: '第 3 步：应用狄利克雷收敛定理求间断点 x = π 的和与莱布尼茨级数',
+        prompt: [
+          '周期延拓后 ',
+          m(String.raw`x = \pi`),
+          ' 是第一类跳跃间断点，而 ',
+          m(String.raw`x = \frac{\pi}{2}`),
+          ' 是连续点。级数在这两点分别收敛于什么值？',
+        ],
+        currentStateTex: String.raw`f(x) \sim 2\sum_{n=1}^{\infty}\frac{(-1)^{n-1}}{n}\sin(nx)`,
+        signalKeywords: [['间断点取左右极限平均'], ['连续点等于 ', m(String.raw`f(\frac{\pi}{2})`)]],
+        options: [
+          {
+            id: 'fe13-s3-a',
+            label: [
+              m(String.raw`x = \pi`),
+              ' 处收敛于 ',
+              m(String.raw`\frac{f(\pi^-)+f(\pi^+)}{2} = \frac{\pi + (-\pi)}{2} = 0`),
+              '；令 ',
+              m(String.raw`x = \frac{\pi}{2}`),
+              ' 得 ',
+              m(String.raw`1 - \frac{1}{3} + \frac{1}{5} - \cdots = \frac{\pi}{4}`),
+            ],
+            isCorrect: true,
+            stepResultTex: String.raw`S(\pi) = \frac{\pi - \pi}{2} = 0,\qquad S\left(\frac{\pi}{2}\right) = \frac{\pi}{2} \implies \sum_{k=0}^{\infty}\frac{(-1)^k}{2k+1} = \frac{\pi}{4}`,
+            stepExplanation: [
+              '满分收官！间断点用左右极限平均值、连续点代值求数项级数和，这是傅里叶级数压轴问的经典黄金组合。',
+            ],
+          },
+          {
+            id: 'fe13-s3-b',
+            label: [
+              '因为题目给定 ',
+              m(String.raw`f(\pi) = \pi`),
+              '，所以傅里叶级数在 ',
+              m(String.raw`x = \pi`),
+              ' 处直接收敛于 ',
+              m(String.raw`\pi`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '踩中狄利克雷定理头号陷阱！在跳跃间断点处，傅里叶级数收敛于左右极限平均值 ',
+              m(String.raw`\frac{f(x_0^-)+f(x_0^+)}{2}`),
+              '，与 ',
+              m(String.raw`f(x_0)`),
+              ' 本身定义成多少无关！',
+            ],
+          },
+          {
+            id: 'fe13-s3-c',
+            label: [
+              m(String.raw`x = \pi`),
+              ' 处收敛于 ',
+              m(String.raw`0`),
+              '，令 ',
+              m(String.raw`x = \frac{\pi}{2}`),
+              ' 得 ',
+              m(String.raw`1 - \frac{1}{3} + \frac{1}{5} - \cdots = \frac{\pi}{2}`),
+            ],
+            isCorrect: false,
+            pitfallFeedback: [
+              '忘了把级数前面的公因子 ',
+              m(String.raw`2`),
+              ' 除过去了！',
+              m(String.raw`2\left(1 - \frac{1}{3} + \frac{1}{5} - \cdots\right) = \frac{\pi}{2}`),
+              '，除以 ',
+              m(String.raw`2`),
+              ' 后是 ',
+              m(String.raw`\frac{\pi}{4}`),
+              '。',
+            ],
+          },
+        ],
+      },
+    ],
+    summaryFormulaTex: String.raw`x = 2\sum_{n=1}^{\infty}\frac{(-1)^{n-1}}{n}\sin(nx)\;\bigl(x\in(-\pi,\pi)\bigr),\quad S(\pi)=0,\quad \sum_{k=0}^{\infty}\frac{(-1)^k}{2k+1}=\frac{\pi}{4}`,
+    summaryTakeaway: [
+      '傅里叶展开三步法：「判奇偶省一半系数 → 分部积分算 ',
+      m(String.raw`a_n / b_n`),
+      ' 并巧用 ',
+      m(String.raw`\cos(n\pi) = (-1)^n`),
+      ' → 间断点用左右极限均值、连续点代值求数项级数和」。',
+    ],
+  },
 ];
 
 // ===========================================================================
@@ -2596,6 +3315,7 @@ export const FINAL_EXAM_PROBLEMS: readonly FinalExamProblem[] = [
 export type MockExamPresetId =
   | 'standard_5'
   | 'calc_sprint_4'
+  | 'series_sprint_3'
   | 'hard_boss_4'
   | 'full_100';
 
@@ -2611,19 +3331,27 @@ export interface MockExamPreset {
 export const MOCK_EXAM_PRESETS: readonly MockExamPreset[] = [
   {
     id: 'standard_5',
-    title: '标准期末全真小卷',
-    subtitle: '模拟真实卷面比例：1 极限/连续 + 1 导数/性态 + 2 积分/几何应用 + 1 压轴证明（随机抽题）',
+    title: '全 4 章标准期末全真小卷',
+    subtitle: '模拟真实卷面比例：1 极限/导数 + 1 积分/几何 + 1 无穷级数 + 1 综合计算 + 1 压轴证明（随机抽题）',
     questionCount: 5,
-    suggestedMinutes: 35,
+    suggestedMinutes: 40,
     badge: '推荐 · 5 题',
   },
   {
     id: 'calc_sprint_4',
     title: '高频计算速通卷',
-    subtitle: '精选 4 道期末必拿分计算大题（极限可导、渐近线、变限积分、循环分部、区间再现、反常积分随机抽 4）',
+    subtitle: '从全 4 章必拿分计算大题中随机抽取 4 题（含极限、渐近线、变限积分、分部/区间再现、级数审敛与求和）',
     questionCount: 4,
-    suggestedMinutes: 25,
+    suggestedMinutes: 30,
     badge: '计算专练 · 4 题',
+  },
+  {
+    id: 'series_sprint_3',
+    title: '无穷级数期末专练卷',
+    subtitle: '专攻高数上册第 4 章大题：交错级数判敛 + 幂级数收敛域与和函数 + 傅里叶级数展开求和',
+    questionCount: 3,
+    suggestedMinutes: 25,
+    badge: '级数专攻 · 3 题',
   },
   {
     id: 'hard_boss_4',
@@ -2635,11 +3363,11 @@ export const MOCK_EXAM_PRESETS: readonly MockExamPreset[] = [
   },
   {
     id: 'full_100',
-    title: '100 分完整期末大题全卷',
-    subtitle: '涵盖本库全部 10 道高校期末大题，完整检验高数上册全章实战能力',
-    questionCount: 10,
-    suggestedMinutes: 75,
-    badge: '满分 100 · 10 题',
+    title: '全 4 章完整期末大题全卷',
+    subtitle: '涵盖本库全部 13 道高校期末大题（含第 4 章无穷级数），完整检验高数上册全章实战能力',
+    questionCount: 13,
+    suggestedMinutes: 95,
+    badge: '全卷 130 分 · 13 题',
   },
 ] as const;
 
@@ -2654,6 +3382,10 @@ export function buildMockExamPaper(
 
   if (presetId === 'full_100') {
     return [...FINAL_EXAM_PROBLEMS];
+  }
+
+  if (presetId === 'series_sprint_3') {
+    return FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '无穷级数');
   }
 
   if (presetId === 'calc_sprint_4') {
@@ -2675,21 +3407,33 @@ export function buildMockExamPaper(
       .filter((p): p is FinalExamProblem => Boolean(p));
   }
 
-  // standard_5: 1 limit/continuity + 1 deriv/asymptote/behavior + 2 integral/geometry + 1 proof
-  const limitPick = shuffleArray(
-    FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '极限与连续'),
+  // standard_5: 1 limit/deriv + 1 integral + 1 series + 1 extra calc/app + 1 proof
+  const ch12Pick = shuffleArray(
+    FINAL_EXAM_PROBLEMS.filter(
+      (p) => p.categoryTag === '极限与连续' || p.categoryTag === '导数与微分',
+    ),
   )[0];
-  const derivPick = shuffleArray(
-    FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '导数与微分'),
-  )[0];
-  const integralPicks = shuffleArray(
+  const integralPick = shuffleArray(
     FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '积分与应用'),
-  ).slice(0, 2);
+  )[0];
+  const seriesPick = shuffleArray(
+    FINAL_EXAM_PROBLEMS.filter((p) => p.categoryTag === '无穷级数'),
+  )[0];
   const proofPick = shuffleArray(
     FINAL_EXAM_PROBLEMS.filter((p) => p.examSection === '证明大题'),
   )[0];
+  const usedIds = new Set(
+    [ch12Pick, integralPick, seriesPick, proofPick]
+      .filter((p): p is FinalExamProblem => Boolean(p))
+      .map((p) => p.id),
+  );
+  const extraPick = shuffleArray(
+    FINAL_EXAM_PROBLEMS.filter(
+      (p) => !usedIds.has(p.id) && p.examSection !== '证明大题',
+    ),
+  )[0];
 
-  return [limitPick, derivPick, ...integralPicks, proofPick].filter(
+  return [ch12Pick, integralPick, extraPick, seriesPick, proofPick].filter(
     (p): p is FinalExamProblem => Boolean(p),
   );
 }
