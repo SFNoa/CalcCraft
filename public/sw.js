@@ -1,7 +1,6 @@
-const CACHE_NAME = 'calccraft-pwa-v5';
-const APP_SHELL_URLS = [
-  '/',
-  '/index.html',
+const CACHE_NAME = 'calccraft-pwa-v6';
+const SHELL_URL = '/';
+const STATIC_PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/favicon.png',
   '/icon-512.png',
@@ -9,14 +8,33 @@ const APP_SHELL_URLS = [
 ];
 
 const NAV_BG_TIMEOUT_MS = 4500;
-const NAV_COLD_TIMEOUT_MS = 6000;
+const NAV_COLD_TIMEOUT_MS = 7000;
 const ASSET_TIMEOUT_MS = 8000;
 
-function fetchWithTimeout(request, timeoutMs) {
+function fetchWithTimeout(urlOrRequest, init, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(request, { signal: controller.signal }).finally(() => {
+  return fetch(urlOrRequest, { ...init, signal: controller.signal }).finally(() => {
     clearTimeout(timer);
+  });
+}
+
+/**
+ * Rebuilds a clean non-redirected Response (response.redirected === false).
+ * Crucial for Chrome Service Workers: returning a Response with `redirected === true`
+ * to a `mode: 'navigate'` request causes Chrome to abort with `ERR_FAILED`.
+ */
+async function createCleanHtmlResponse(response) {
+  const body = await response.clone().arrayBuffer();
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+  if (!headers.has('content-type')) {
+    headers.set('content-type', 'text/html; charset=utf-8');
+  }
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
   });
 }
 
@@ -30,45 +48,58 @@ function extractCriticalAssetUrls(htmlText) {
   return Array.from(urls);
 }
 
+async function ensureCriticalAssetsCached(cache, assetUrls) {
+  const results = await Promise.all(
+    assetUrls.map(async (assetUrl) => {
+      const existing = await cache.match(assetUrl);
+      if (existing) return true;
+      try {
+        const res = await fetchWithTimeout(assetUrl, {}, ASSET_TIMEOUT_MS);
+        if (!res.ok) return false;
+        await cache.put(assetUrl, res);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return results.every(Boolean);
+}
+
 async function precacheShellAndAssets(cache) {
-  // Always try to cache icons/manifest independently so one failure doesn't abort all
   await Promise.allSettled(
-    APP_SHELL_URLS.filter((u) => u !== '/' && u !== '/index.html').map((u) =>
-      cache.add(u),
-    ),
+    STATIC_PRECACHE_URLS.map(async (u) => {
+      const res = await fetchWithTimeout(u, {}, ASSET_TIMEOUT_MS);
+      if (res.ok) await cache.put(u, res);
+    }),
   );
 
   try {
-    const htmlRes = await fetchWithTimeout(
-      new Request('/index.html', { cache: 'no-cache' }),
+    // Always fetch '/' directly (Cloudflare redirects '/index.html' -> '/' with 307)
+    const rawHtmlRes = await fetchWithTimeout(
+      SHELL_URL,
+      { cache: 'no-cache' },
       NAV_COLD_TIMEOUT_MS,
     );
-    if (!htmlRes.ok) return;
-    const htmlText = await htmlRes.clone().text();
+    if (!rawHtmlRes.ok) return;
+
+    const htmlText = await rawHtmlRes.clone().text();
     const assetUrls = extractCriticalAssetUrls(htmlText);
+    const allAssetsReady = await ensureCriticalAssetsCached(cache, assetUrls);
+    if (!allAssetsReady) return;
 
-    // Fetch & cache all hashed JS/CSS bundles referenced by index.html atomically
-    await Promise.allSettled(
-      assetUrls.map(async (assetUrl) => {
-        const existing = await cache.match(assetUrl);
-        if (existing) return;
-        const res = await fetchWithTimeout(assetUrl, ASSET_TIMEOUT_MS);
-        if (res.ok) {
-          await cache.put(assetUrl, res);
-        }
-      }),
-    );
-
-    await cache.put('/index.html', htmlRes);
+    const cleanHtml = await createCleanHtmlResponse(rawHtmlRes);
+    await cache.put(SHELL_URL, cleanHtml);
   } catch {
-    // Ignore install-time network failure; runtime fetch handler will populate cache later
+    // Ignore install-time network failure; runtime fetch handler will serve or populate later
   }
 }
 
 async function atomicBackgroundUpdate(cache, currentCachedResponse) {
   try {
     const freshRes = await fetchWithTimeout(
-      new Request('/index.html', { cache: 'no-cache' }),
+      SHELL_URL,
+      { cache: 'no-cache' },
       NAV_BG_TIMEOUT_MS,
     );
     if (!freshRes.ok) return;
@@ -79,28 +110,11 @@ async function atomicBackgroundUpdate(cache, currentCachedResponse) {
       : '';
 
     const assetUrls = extractCriticalAssetUrls(freshText);
-    // Ensure every JS/CSS referenced by the new HTML is cached BEFORE overwriting /index.html
-    // so an interrupted update never leaves a broken half-cached app offline.
-    const results = await Promise.all(
-      assetUrls.map(async (assetUrl) => {
-        const existing = await cache.match(assetUrl);
-        if (existing) return true;
-        try {
-          const res = await fetchWithTimeout(assetUrl, ASSET_TIMEOUT_MS);
-          if (!res.ok) return false;
-          await cache.put(assetUrl, res);
-          return true;
-        } catch {
-          return false;
-        }
-      }),
-    );
+    const allAssetsReady = await ensureCriticalAssetsCached(cache, assetUrls);
+    if (!allAssetsReady) return;
 
-    if (results.some((ok) => !ok)) {
-      return;
-    }
-
-    await cache.put('/index.html', freshRes);
+    const cleanHtml = await createCleanHtmlResponse(freshRes);
+    await cache.put(SHELL_URL, cleanHtml);
 
     if (currentText && freshText !== currentText) {
       const clients = await self.clients.matchAll({ type: 'window' });
@@ -159,40 +173,39 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: Cache-First (Stale-While-Revalidate) for instant offline/weak-network launch.
-  // Background update atomically fetches new JS/CSS bundles before swapping cached index.html.
+  // Navigation requests: Cache-First (Stale-While-Revalidate) with clean non-redirected Response
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
-        const cached =
-          (await cache.match('/index.html')) || (await cache.match('/'));
+        const cached = await cache.match(SHELL_URL);
 
         if (cached) {
           event.waitUntil(atomicBackgroundUpdate(cache, cached));
-          return cached;
+          // Defensive rebuild if any cached response were ever flagged redirected
+          return cached.redirected ? createCleanHtmlResponse(cached) : cached;
         }
 
-        // Cold first visit (no cached shell yet): fetch with timeout and atomically cache
+        // Cold first visit (no cached shell yet): fetch '/' directly by URL string
         try {
-          const fresh = await fetchWithTimeout(request, NAV_COLD_TIMEOUT_MS);
+          const fresh = await fetchWithTimeout(
+            SHELL_URL,
+            { cache: 'no-cache' },
+            NAV_COLD_TIMEOUT_MS,
+          );
           if (fresh.ok) {
-            const copy = fresh.clone();
+            const htmlText = await fresh.clone().text().catch(() => '');
+            const cleanHtml = await createCleanHtmlResponse(fresh);
             event.waitUntil(
               (async () => {
-                const htmlText = await copy.clone().text().catch(() => '');
                 const assetUrls = extractCriticalAssetUrls(htmlText);
-                await Promise.allSettled(
-                  assetUrls.map(async (assetUrl) => {
-                    const existing = await cache.match(assetUrl);
-                    if (existing) return;
-                    const res = await fetchWithTimeout(assetUrl, ASSET_TIMEOUT_MS);
-                    if (res.ok) await cache.put(assetUrl, res);
-                  }),
-                );
-                await cache.put('/index.html', copy);
+                const ok = await ensureCriticalAssetsCached(cache, assetUrls);
+                if (ok) {
+                  await cache.put(SHELL_URL, cleanHtml.clone());
+                }
               })(),
             );
+            return cleanHtml;
           }
           return fresh;
         } catch {
@@ -209,7 +222,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Hashed static assets, KaTeX fonts, icons & manifest: strict Cache-First with timeout fallback
+  // Hashed static assets, KaTeX fonts, icons & manifest: strict Cache-First with safe error fallback
   if (
     url.pathname.startsWith('/assets/') ||
     url.pathname.endsWith('.png') ||
@@ -226,11 +239,19 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(request);
         if (cached) return cached;
 
-        const response = await fetchWithTimeout(request, ASSET_TIMEOUT_MS);
-        if (response.ok) {
-          await cache.put(request, response.clone());
+        try {
+          const response = await fetchWithTimeout(
+            request.url,
+            {},
+            ASSET_TIMEOUT_MS,
+          );
+          if (response.ok) {
+            await cache.put(request, response.clone());
+          }
+          return response;
+        } catch {
+          return new Response('', { status: 504, statusText: 'Offline Asset Miss' });
         }
-        return response;
       })(),
     );
   }

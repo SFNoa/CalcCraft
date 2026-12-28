@@ -65,7 +65,7 @@
 - [x] 升级 **三段式提示阶梯（`ThreeTierHintCard`）**：覆盖刷题练兵场做题前 AI 求助、追问 AI 助教每轮回复及解答题批改扣分引导，单次 JSON 请求返回「一阶破题思路 / 二阶关键 1～2 步 / 三阶完整展开与归因」，前端 0 延迟逐层解锁
 - [x] 新增 **追问对话智能分句蒸馏（`sentenceDistill.ts` + `DistillModal`）**：保持 LaTeX 公式完整不截断地将 AI 回复拆为可勾选句子卡片，支持微调后一键存入错题本「AI 顿悟金句」区并参与多端 D1 合并同步
 - [x] 升级 **错题本三阶段间隔掌握流转与一键变式题**：完整支持 `未解决 → 初次做对（默认 24h 冷却，支持 12h/24h/72h 切换与提前复测，到期自动高亮置顶）→ 间隔复测通过（复测答错回退未解决）`，并在每张错题卡及复盘区提供 **AI 一键生成同类变式题** 即时验真
-- [x] 升级 **PWA 真离线秒开与弱网自动补同步**：`public/sw.js`（`calccraft-pwa-v5`）改为原子预缓存核心 JS/CSS + 导航 Cache-First 秒开 + 后台 4.5s 超时原子静默更新（有新版时顶部轻提示）；`useCloudSync.ts` 接入 8s 请求超时降级离线、持久化 `lastSyncedFingerprint` 待传状态标识、`online`/`visibilitychange`/`focus` 触发及 20s→40s→60s→120s 后台退避自动重连合并补同步
+- [x] 升级 **PWA 真离线秒开与弱网自动补同步**：`public/sw.js`（`calccraft-pwa-v6`）改为直接请求 `/` 并重建无重定向 `Response` 原子预缓存核心 JS/CSS（根治 Cloudflare `/index.html` 307 重定向在 Chrome 下触发 `ERR_FAILED`）+ 导航 Cache-First 秒开 + 后台 4.5s 超时原子静默更新（有新版时顶部轻提示）；`useCloudSync.ts` 接入 8s 请求超时降级离线、持久化 `lastSyncedFingerprint` 待传状态标识、`online`/`visibilitychange`/`focus` 触发及 20s→40s→60s→120s 后台退避自动重连合并补同步
 
 ## 阶段 13：SM-2 轻量间隔重复、条件反射排雷卡与错题本死因诊断面板
 - [x] 接入 **轻量 SM-2 间隔重复引擎（`weightedPicker.ts` + `storage.ts` + `syncMerge.ts`）**：为 `FormulaProgress` 向后兼容新增 `nextReviewAt` / `intervalHours` / `easeFactor` / `reps`，在公式道场与秒杀技巧闪卡按钮实时预览下次复测时间（`5 分钟后 / 6 小时后 / 12 小时后 / 1.5 天后 / 4 天后…`），支持「到期卡 → 未学新卡 → 今日清空」智能队列与「自由全池加练」切换，并在公式矩阵抽屉展示每张卡的复测倒计时
