@@ -42,10 +42,14 @@ export interface ThreeTierHint {
   tier3FullAndCause: string;
 }
 
+export type SectionExamFocus = '小题为主' | '常规计算' | '高频核心' | '期末压轴';
+
 export interface PracticeSectionMeta {
   id: string;
   label: string;
   shortLabel: string;
+  /** Real university exam emphasis tag displayed on topic cards */
+  examFocus: SectionExamFocus;
 }
 
 export interface PracticeChapterMeta {
@@ -65,13 +69,13 @@ export const PRACTICE_CHAPTERS: readonly PracticeChapterMeta[] = [
     shortTitle: '第1章 极限与连续',
     subtitle: '函数特性、数列与函数极限、两个重要极限、无穷小比较与间断点',
     sections: [
-      { id: '1.1', label: '1.1 函数及其性质', shortLabel: '1.1 函数' },
-      { id: '1.2', label: '1.2 数列的极限', shortLabel: '1.2 数列极限' },
-      { id: '1.3', label: '1.3 函数的极限', shortLabel: '1.3 函数极限' },
-      { id: '1.4', label: '1.4 极限的运算法则', shortLabel: '1.4 运算法则' },
-      { id: '1.5', label: '1.5 极限存在准则与两个重要极限', shortLabel: '1.5 重要极限' },
-      { id: '1.6', label: '1.6 无穷小与无穷大', shortLabel: '1.6 无穷小' },
-      { id: '1.7', label: '1.7 函数的连续性', shortLabel: '1.7 连续性' },
+      { id: '1.1', label: '1.1 函数及其性质', shortLabel: '1.1 函数', examFocus: '小题为主' },
+      { id: '1.2', label: '1.2 数列的极限', shortLabel: '1.2 数列极限', examFocus: '常规计算' },
+      { id: '1.3', label: '1.3 函数的极限', shortLabel: '1.3 函数极限', examFocus: '小题为主' },
+      { id: '1.4', label: '1.4 极限的运算法则', shortLabel: '1.4 运算法则', examFocus: '小题为主' },
+      { id: '1.5', label: '1.5 极限存在准则与两个重要极限', shortLabel: '1.5 重要极限', examFocus: '高频核心' },
+      { id: '1.6', label: '1.6 无穷小与无穷大', shortLabel: '1.6 无穷小', examFocus: '小题为主' },
+      { id: '1.7', label: '1.7 函数的连续性', shortLabel: '1.7 连续性', examFocus: '常规计算' },
     ],
   },
   {
@@ -81,9 +85,9 @@ export const PRACTICE_CHAPTERS: readonly PracticeChapterMeta[] = [
     shortTitle: '第2章 一元微分学',
     subtitle: '导数与高阶导、隐函数与参数方程、中值定理、洛必达与泰勒、极值拐点与曲率',
     sections: [
-      { id: '2.1', label: '2.1 导数及微分', shortLabel: '2.1 导数微分' },
-      { id: '2.2', label: '2.2 微分中值定理 · Taylor · 洛必达', shortLabel: '2.2 中值/泰勒' },
-      { id: '2.3', label: '2.3 导数的应用（极值/拐点/渐近线/曲率）', shortLabel: '2.3 导数应用' },
+      { id: '2.1', label: '2.1 导数及微分', shortLabel: '2.1 导数微分', examFocus: '期末压轴' },
+      { id: '2.2', label: '2.2 微分中值定理 · Taylor · 洛必达', shortLabel: '2.2 中值/泰勒', examFocus: '期末压轴' },
+      { id: '2.3', label: '2.3 导数的应用（极值/拐点/渐近线/曲率）', shortLabel: '2.3 导数应用', examFocus: '期末压轴' },
     ],
   },
   {
@@ -93,9 +97,9 @@ export const PRACTICE_CHAPTERS: readonly PracticeChapterMeta[] = [
     shortTitle: '第3章 一元积分学',
     subtitle: '换元与分部不定积分、牛顿-莱布尼茨与变限积分、反常积分、面积体积弧长与物理应用',
     sections: [
-      { id: '3.1', label: '3.1 不定积分', shortLabel: '3.1 不定积分' },
-      { id: '3.2', label: '3.2 定积分与反常积分', shortLabel: '3.2 定积分' },
-      { id: '3.3', label: '3.3 定积分的应用', shortLabel: '3.3 积分应用' },
+      { id: '3.1', label: '3.1 不定积分', shortLabel: '3.1 不定积分', examFocus: '期末压轴' },
+      { id: '3.2', label: '3.2 定积分与反常积分', shortLabel: '3.2 定积分', examFocus: '期末压轴' },
+      { id: '3.3', label: '3.3 定积分的应用', shortLabel: '3.3 积分应用', examFocus: '期末压轴' },
     ],
   },
   {
@@ -105,12 +109,12 @@ export const PRACTICE_CHAPTERS: readonly PracticeChapterMeta[] = [
     shortTitle: '第4章 无穷级数',
     subtitle: '正项级数审敛、交错与绝对收敛、幂级数收敛域与和函数、泰勒展开及 Fourier 级数',
     sections: [
-      { id: '4.1', label: '4.1 正项级数', shortLabel: '4.1 正项级数' },
-      { id: '4.2', label: '4.2 交错级数与任意项级数', shortLabel: '4.2 交错级数' },
-      { id: '4.3', label: '4.3 幂级数', shortLabel: '4.3 幂级数' },
-      { id: '4.4', label: '4.4 函数展开成幂级数', shortLabel: '4.4 幂级数展开' },
-      { id: '4.5', label: '4.5 Fourier 级数', shortLabel: '4.5 Fourier 级数' },
-      { id: '4.6', label: '4.6 正弦级数与余弦级数', shortLabel: '4.6 正余弦级数' },
+      { id: '4.1', label: '4.1 正项级数', shortLabel: '4.1 正项级数', examFocus: '常规计算' },
+      { id: '4.2', label: '4.2 交错级数与任意项级数', shortLabel: '4.2 交错级数', examFocus: '常规计算' },
+      { id: '4.3', label: '4.3 幂级数', shortLabel: '4.3 幂级数', examFocus: '高频核心' },
+      { id: '4.4', label: '4.4 函数展开成幂级数', shortLabel: '4.4 幂级数展开', examFocus: '高频核心' },
+      { id: '4.5', label: '4.5 Fourier 级数', shortLabel: '4.5 Fourier 级数', examFocus: '常规计算' },
+      { id: '4.6', label: '4.6 正弦级数与余弦级数', shortLabel: '4.6 正余弦级数', examFocus: '小题为主' },
     ],
   },
 ] as const;

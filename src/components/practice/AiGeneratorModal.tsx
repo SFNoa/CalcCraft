@@ -26,12 +26,20 @@ import {
   generateAiPracticeQuestions,
 } from '../../utils/aiPractice';
 
+export interface AiGeneratorInitialPreset {
+  mode?: 'topic' | 'targeted';
+  chapter?: PracticeChapterId;
+  section?: string;
+}
+
 interface AiGeneratorModalProps {
   open: boolean;
   storage: CalcCraftStorage;
   allPracticeQuestions: readonly PracticeQuestion[];
   /** Built-in + saved AI + current-session ephemeral AI questions for automatic deduplication. */
   existingQuestions?: readonly PracticeQuestion[];
+  /** Optional preset when launched from a specific topic detail page */
+  initialPreset?: AiGeneratorInitialPreset | null;
   aiConfig: AiConfig;
   isAiConfigured: boolean;
   onClose: () => void;
@@ -44,6 +52,7 @@ export function AiGeneratorModal({
   storage,
   allPracticeQuestions,
   existingQuestions,
+  initialPreset,
   aiConfig,
   isAiConfigured,
   onClose,
@@ -106,12 +115,20 @@ export function AiGeneratorModal({
     [avoidancePool, mode, chapter, section, contextSummary.involvedChapters],
   );
 
-  // If user has zero mistakes yet, default smoothly to 'topic' tab when modal opens
+  // Apply explicit topic preset when launched from a section detail page,
+  // else smoothly default to 'topic' if the user has zero mistakes yet.
   useEffect(() => {
-    if (open && contextSummary.totalSignals === 0) {
+    if (!open) return;
+    if (initialPreset) {
+      if (initialPreset.mode) setMode(initialPreset.mode);
+      if (initialPreset.chapter) setChapter(initialPreset.chapter);
+      setSection(initialPreset.section ?? 'all');
+      return;
+    }
+    if (contextSummary.totalSignals === 0) {
       setMode('topic');
     }
-  }, [open, contextSummary.totalSignals]);
+  }, [open, initialPreset, contextSummary.totalSignals]);
 
   if (!open) return null;
 
