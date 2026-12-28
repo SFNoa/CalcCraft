@@ -3,6 +3,7 @@ import {
   Activity,
   Award,
   BookmarkCheck,
+  BookOpen,
   BookOpenCheck,
   ClipboardList,
   Cloud,
@@ -55,12 +56,20 @@ interface PracticeNavItem {
 
 const LAB_NAV_ITEMS: readonly LabNavItem[] = [
   {
+    id: 'concepts',
+    label: '核心概念与定义',
+    shortLabel: '概念定义',
+    subtitle: '零基础打底 · 速览与闪卡',
+    icon: BookOpen,
+    badge: '32概念',
+  },
+  {
     id: 'drill',
     label: '公式条件反射道场',
     shortLabel: '公式道场',
     subtitle: '闪卡速判 · 四选一快答',
     icon: Zap,
-    badge: '50公式',
+    badge: '67公式',
   },
   {
     id: 'trigger',
@@ -125,6 +134,8 @@ interface AppShellProps {
   onSelectExamSubTab: (tab: ExamSubTab) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  conceptMasteredCount?: number;
+  totalConcepts?: number;
   masteredCount?: number;
   totalFormulas?: number;
   bestCombo?: number;
@@ -157,8 +168,10 @@ export function AppShell({
   onSelectExamSubTab,
   theme,
   onToggleTheme,
+  conceptMasteredCount = 0,
+  totalConcepts = 32,
   masteredCount = 0,
-  totalFormulas = 50,
+  totalFormulas = 67,
   bestCombo = 0,
   triggerCompletedCount = 0,
   totalTriggerProblems = 8,
@@ -372,11 +385,13 @@ export function AppShell({
                               : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
                           }`}
                         >
-                          {item.id === 'drill'
-                            ? `${totalFormulas}公式`
-                            : item.id === 'trigger'
-                              ? `${totalTriggerProblems}题·${totalTricks}技`
-                              : item.badge}
+                          {item.id === 'concepts'
+                            ? `${totalConcepts}概念`
+                            : item.id === 'drill'
+                              ? `${totalFormulas}公式`
+                              : item.id === 'trigger'
+                                ? `${totalTriggerProblems}题·${totalTricks}技`
+                                : item.badge}
                         </span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
@@ -658,6 +673,18 @@ export function AppShell({
                   </strong>
                 </span>
               </div>
+            ) : activeTab === 'concepts' ? (
+              <div className="inline-flex items-center gap-2 rounded-full border border-teal-500/25 bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-2xs dark:text-slate-300">
+                <BookOpen className="h-3.5 w-3.5 text-teal-500" />
+                <span>
+                  概念掌握{' '}
+                  <strong className="font-mono text-slate-900 dark:text-slate-100">
+                    {conceptMasteredCount}/{totalConcepts}
+                  </strong>
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">|</span>
+                <span>全 4 章基础打底</span>
+              </div>
             ) : activeTab === 'trigger' ? (
               <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-medium text-slate-600 shadow-2xs dark:text-slate-300">
                 <Trophy className="h-3.5 w-3.5 text-amber-500" />
@@ -711,7 +738,7 @@ export function AppShell({
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         {workspace === 'lab' ? (
-          <div className="grid grid-cols-3">
+          <div className="grid grid-cols-4">
             {LAB_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = item.id === activeTab;
@@ -720,14 +747,14 @@ export function AppShell({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-medium transition cursor-pointer ${
+                  className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition cursor-pointer ${
                     isActive
                       ? 'text-indigo-600 dark:text-indigo-400'
                       : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   <span
-                    className={`flex h-7 w-12 items-center justify-center rounded-full transition ${
+                    className={`flex h-7 w-11 items-center justify-center rounded-full transition ${
                       isActive
                         ? 'bg-indigo-600/12 dark:bg-indigo-400/18'
                         : 'bg-transparent'

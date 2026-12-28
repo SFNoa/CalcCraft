@@ -45,6 +45,9 @@ export function createDefaultStorage(theme: ThemeMode): CalcCraftStorage {
     schemaVersion: 1,
     theme,
     drill: createEmptyDrillState(),
+    concepts: {
+      items: {},
+    },
     trigger: {
       records: {},
       trickItems: {},
@@ -412,6 +415,22 @@ function loadStorage(): CalcCraftStorage {
       Math.floor(clampNumber(rawDrill.bestCombo, 0, 1_000_000, 0)),
     );
 
+    const rawConcepts =
+      parsed.concepts && typeof parsed.concepts === 'object'
+        ? (parsed.concepts as Record<string, unknown>)
+        : {};
+    const rawConceptItems =
+      rawConcepts.items && typeof rawConcepts.items === 'object'
+        ? (rawConcepts.items as Record<string, unknown>)
+        : {};
+    const conceptItems: Record<string, FormulaProgress> = {};
+    for (const [id, entry] of Object.entries(rawConceptItems)) {
+      const clean = sanitizeFormulaProgress(entry);
+      if (clean) {
+        conceptItems[id] = clean;
+      }
+    }
+
     const rawTrigger =
       parsed.trigger && typeof parsed.trigger === 'object'
         ? (parsed.trigger as Record<string, unknown>)
@@ -502,6 +521,9 @@ function loadStorage(): CalcCraftStorage {
         totalAnswered,
         totalCorrect,
         items,
+      },
+      concepts: {
+        items: conceptItems,
       },
       trigger: {
         records,
@@ -1091,6 +1113,36 @@ export function useAppStorage() {
     }));
   }, []);
 
+  const recordConceptOutcome = useCallback(
+    (conceptId: string, outcome: ReviewOutcome) => {
+      const now = Date.now();
+      setStorage((prev) => {
+        const updatedItem = applyReviewOutcome(
+          prev.concepts.items[conceptId],
+          outcome,
+          now,
+        );
+        return {
+          ...prev,
+          concepts: {
+            items: {
+              ...prev.concepts.items,
+              [conceptId]: updatedItem,
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const resetConceptProgress = useCallback(() => {
+    setStorage((prev) => ({
+      ...prev,
+      concepts: { items: {} },
+    }));
+  }, []);
+
   const resetAllProgress = useCallback(() => {
     setStorage((prev) => createDefaultStorage(prev.theme));
   }, []);
@@ -1104,6 +1156,8 @@ export function useAppStorage() {
     theme: storage.theme,
     toggleTheme,
     recordDrillOutcome,
+    recordConceptOutcome,
+    resetConceptProgress,
     recordTriggerResult,
     recordTrickOutcome,
     resetTrickProgress,

@@ -25,14 +25,15 @@
 ### 2.1 三大同级顶层空间（`AppWorkspace = 'lab' | 'practice' | 'exam'`）
 
 - **直觉实验室（`lab` · 打基础、建直觉）**
-  1. **公式条件反射道场（`drill`）**：67 张核心卡片（53 条纯基础公式含全部 4 个反三角麦克劳林展开 + 14 张「条件反射与考场排雷」专卡，共 5 大分类，附 41 张易错禁区红牌警示）+ 用户自定义公式卡片，接入轻量 **SM-2 间隔重复调度**、四选一、闪卡与熟练度矩阵。
-  2. **解题触发器（`trigger`）**：顶部双标签切换——
+  1. **核心概念与定义（`concepts`）**：面向零基础打底的独立子模块，覆盖高数上册全 4 章 **32 张基础定义与核心法则卡**（`cd-*`：第 1 章极限与连续 8 / 第 2 章微分法与性态 10 含同济版凹凸性二阶导判定 / 第 3 章积分法则 8 含分部积分「反对幂指三」/ 第 4 章无穷级数 6），提供 **「全表速览（按章平铺结论 + 直觉口诀 + 红牌易错禁区）/ 闪卡速判 / 四选一快答」** 三模式并完整接入 **SM-2 间隔重复**（独立进度区 `storage.concepts.items`）。
+  2. **公式条件反射道场（`drill`）**：67 张核心卡片（53 条纯基础公式含全部 4 个反三角麦克劳林展开 + 14 张「条件反射与考场排雷」专卡，共 5 大分类，附 41 张易错禁区红牌警示）+ 用户自定义公式卡片，接入轻量 **SM-2 间隔重复调度**、四选一、闪卡与熟练度矩阵。
+  3. **解题触发器（`trigger`）**：顶部双标签切换——
      - **母题多步拆解（8 题）**：多步交互决策 + 实时推导日志 + 单题共享上下文 AI 判题与追问。
      - **秒杀技巧库（15 招 + 自定义技巧）**：4 大专题图鉴速览（支持遮盖答案自测）+ 互动速练（四选一 / 闪卡 / AI 自由口述）。
-  3. **视觉直觉沙盒（`sandbox`）**：HTML5 Canvas 定积分黎曼和 + 泰勒多项式逼近。
+  4. **视觉直觉沙盒（`sandbox`）**：HTML5 Canvas 定积分黎曼和 + 泰勒多项式逼近（含 $\arctan x$ 收敛半径 $R=1$ 演示）。
 - **刷题练兵场（`practice` · 同步教材练公式、攻错题）**
   1. **两级专题刷题（`bank`）**：严格对齐教材全 4 章 **19 个小节专题**（第 1 章 函数、极限及连续性 26 题 / 第 2 章 一元函数微分学 22 题 / 第 3 章 一元函数积分学 21 题 / 第 4 章 无穷级数含 Fourier 级数 26 题，合计 **95 题**：37 选择 + 34 填空 + 24 解答），题量与题型按真实大学高数考情配比；外层大厅为极简专题卡（含真考定位、题型构成与进度条，无半截题干小字），点进专题后按「一、选择题 / 二、填空题 / 三、解答题」分组展示极简题单，支持整组连刷、直觉实验室薄弱推题与 **AI 自主命题工坊**（含「本节 AI 加题」预设直达与跨区错题靶向命题；默认即练即走不占存储，答错或手动收藏自动持久入库并云同步）。
-  2. **专属错题本（`mistakes`）**：采用 **三阶段间隔掌握流转**（`pending 未解决` → `first_pass 初次做对·冷却中` → `mastered 间隔后复测通过`，默认 24h 冷却且支持切换 12h/24h/72h 与提前复测），记录错因标签、复盘笔记与从 AI 对话中**智能分句蒸馏**出的「AI 顿悟金句」，支持**AI 一键生成同类变式题**验证真掌握（全量同步至 D1）。
+  2. **专属错题本（`mistakes`）**：采用 **三阶段间隔掌握流转**（`pending 未解决` → `first_pass 初次做对·冷却中` → `mastered 间隔后复测通过`，默认 24h 冷却且支持切换 12h/24h/72h 与提前复测），错题列表去掉半截题干小字并按「一、选择题 / 二、填空题 / 三、解答题」极简分组（支持「连刷本组」），记录错因标签、复盘笔记与从 AI 对话中**智能分句蒸馏**出的「AI 顿悟金句」，支持**AI 一键生成同类变式题**验证真掌握（全量同步至 D1）。
   3. **IDE 数学编辑器、三段式提示阶梯 & 拍照识图批改**：填空题/解答题均支持中/英/拼音触发 IDE 候选补全（如 `genhao`/`sqrt`/`squa`/`根号`/`n次根`/`fenshu`/`jifen`）+ `Tab` 槽位跳转 + 实时 KaTeX 预览与根号/分式范围提示；做题前求助、追问 AI 助教与批改未满分引导均以**三段式提示阶梯**呈现（一阶破题思路 → 二阶关键 1～2 步 → 三阶完整展开与归因，单次请求零延迟逐层解锁）；填空题本地数学等价引擎离线秒判（并提醒漏写 `+C`）+ 可选 AI 复核；解答题支持浏览器端照片压缩上传 + 多模态视觉模型「一键拍照直接批改」与「OCR 转公式填入编辑器」，未配 AI 时可降级为分步采分点解析与自评。
 - **期末实战演练（`exam` · 刷真题、冲高分）**
   1. **期末真题大厅（`bank`）**：10 道真实高校《高等数学（上）》期末大题（满卷 100 分，按计算大题 / 应用大题 / 证明大题分类），支持逐步拆解、按步计分与 AI 自由作答。
@@ -85,6 +86,7 @@ math_learn/
     │   └── ai.ts                      # AiProviderPresetId, AiConfig(含独立识图视觉模型配置), EffectiveVisionConfig, AiJudgeResult
     │
     ├── data/                          # 静态结构化教学内容（全部 LaTeX 使用 String.raw，零 ** / $ 泄漏）
+    │   ├── conceptDefinitions.ts      # 32 张零基础「核心概念与定义」卡片（cd-*，全 4 章基础定义、判定法则与易错红牌）
     │   ├── formulas.ts                # 67 张核心公式与条件排雷卡（求导14 + 等价无穷小12 + 麦克劳林12含4个反三角 + 基础积分15 + 条件排雷14）
     │   ├── reflexPitfallCards.ts      # 14 张「条件反射与考场找茬」专卡（rp-*）及 27 条高频公式易错禁区红牌表
     │   ├── examTricks.ts              # 15 条做题秒杀技巧（极限与连续4 + 导数与微分3 + 中值定理2 + 积分技巧6）
@@ -141,6 +143,9 @@ math_learn/
         │   ├── HandwritingUploader.tsx # 手机拍照/选图/Ctrl+V 截图上传、Canvas 压缩、一键 AI 批改与 OCR 转入编辑器
         │   └── MistakeNotebook.tsx    # 专属错题本（死因分布与薄弱章节诊断面板、三阶段流转、12/24/72h 冷却、金句展示与一键同类变式）
         │
+        ├── concepts/                  # 直觉实验室 · 核心概念与定义
+        │   └── ConceptView.tsx        # 全表速览（按章平铺结论/口诀/红牌）+ 闪卡速判 / 四选一快答 + SM-2 间隔重复与单卡速练
+        │
         ├── drill/                     # 直觉实验室 · 公式道场
         │   ├── DrillView.tsx          # 4 分类筛选、四选一/闪卡切换、Combo 与覆盖度仪表盘
         │   ├── QuizCard.tsx           # 四选一快答（每轮独立 key 重置、同分类干扰项自动补位、键盘 1-4）
@@ -174,12 +179,14 @@ math_learn/
 
 ```ts
 export type CoreFormulaCategory =
-  | 'trig_deriv'   // 常用求导与高阶导 (14)
-  | 'equiv_inf'    // 常用等价无穷小 (12)
-  | 'maclaurin'    // 核心麦克劳林展开 (9)
-  | 'basic_integ'; // 基础积分公式 (15)
+  | 'trig_deriv'     // 常用求导与高阶导 (14)
+  | 'equiv_inf'      // 常用等价无穷小 (12)
+  | 'maclaurin'      // 核心麦克劳林展开 (12)
+  | 'basic_integ'    // 基础积分公式 (15)
+  | 'reflex_pitfall'; // 条件反射与考场排雷 (14)
 
-export type FormulaCategory = CoreFormulaCategory | 'exam_tricks';
+export type ConceptCategory = 'concept_ch1' | 'concept_ch2' | 'concept_ch3' | 'concept_ch4';
+export type FormulaCategory = CoreFormulaCategory | 'exam_tricks' | ConceptCategory;
 export type TrickTopicTag = '极限与连续' | '导数与微分' | '中值定理' | '积分技巧';
 export type RichTextSegment = string | { tex: string };
 
@@ -218,10 +225,10 @@ export interface FormulaItem {
 
 | `localStorage` Key | 职责 | 隔离优势 |
 | :--- | :--- | :--- |
-| `calccraft_state_v1` | 主题、`drill`（公式与排雷卡 SM-2 进度与连击）、`trigger.records`（母题通关）、`trigger.trickItems`（技巧 SM-2 熟练度）、`practice.records`（刷题练兵场 95 题及收藏 AI 题作答状态、错题本归档、错因标签、个人笔记与蒸馏金句，绝不存图片）、`exam`（真题最高分与最近 20 次模拟卷历史） | 重置公式道场不影响技巧进度、刷题错题本、期末成绩、自定义卡片或 API Key；支持历史 `tk-*` 进度与缺失 `practice` 分区的自动无损迁移 |
+| `calccraft_state_v1` | 主题、`concepts`（32 张基础概念 SM-2 进度）、`drill`（公式与排雷卡 SM-2 进度与连击）、`trigger.records`（母题通关）、`trigger.trickItems`（技巧 SM-2 熟练度）、`practice.records`（刷题练兵场 95 题及收藏 AI 题作答状态、错题本归档、错因标签、个人笔记与蒸馏金句，绝不存图片）、`exam`（真题最高分与最近 20 次模拟卷历史） | 重置任一分区进度互不影响，也不触及自定义卡片或 API Key；支持缺失 `concepts` / `practice` 分区及历史 `tk-*` 进度的自动无损迁移 |
 | `calccraft_ai_config_v1` | `presetId`、`baseUrl`、`apiKey`、`model` 及独立视觉配置（`visionModel` / `visionBaseUrl` / `visionApiKey`） | **纯本地存储，绝不上传至云同步或导出至 JSON 备份**，分享给他人零额度风险 |
 | `calccraft_custom_cards_v1` | 用户创建的自定义公式与自定义秒杀技巧 | `useCustomFormulas` 按 `category` 自动分流至公式道场与秒杀技巧库 |
-| `calccraft_sync_config_v1` | `syncKey`、`lastSyncedAt`、`lastRevision`、`meta`（`drillResetAt`、`trickResetAt`、`deletedCustomIds`） | 独立管理多端云同步凭证与删除/重置墓碑，解绑时完整保留本地所有学习记录 |
+| `calccraft_sync_config_v1` | `syncKey`、`lastSyncedAt`、`lastRevision`、`meta`（`drillResetAt`、`trickResetAt`、`conceptsResetAt`、`deletedCustomIds`、`deletedAiQuestionIds`） | 独立管理多端云同步凭证与删除/重置墓碑，解绑时完整保留本地所有学习记录 |
 
 ---
 

@@ -820,6 +820,14 @@ export function useCloudSync({
     }));
   }, [updateConfigMeta]);
 
+  const markConceptReset = useCallback(() => {
+    const now = Date.now();
+    updateConfigMeta((prev) => ({
+      ...prev,
+      conceptsResetAt: now,
+    }));
+  }, [updateConfigMeta]);
+
   const exportBackupJson = useCallback((): string => {
     const envelope = buildBackupEnvelope(
       storageRef.current,
@@ -887,6 +895,7 @@ export function useCloudSync({
     markAiQuestionDeleted,
     markDrillReset,
     markTrickReset,
+    markConceptReset,
     exportBackupJson,
     importBackupJson,
   };

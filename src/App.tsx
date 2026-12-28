@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, RefreshCw, X } from 'lucide-react';
 import { AppShell } from './components/common/AppShell';
 import { SyncModal } from './components/common/SyncModal';
+import { ConceptView } from './components/concepts/ConceptView';
 import { DrillView } from './components/drill/DrillView';
 import { ExamView } from './components/exam/ExamView';
 import { PracticeView } from './components/practice/PracticeView';
 import { SandboxView } from './components/sandbox/SandboxView';
 import { TriggerView } from './components/trigger/TriggerView';
+import { CONCEPT_DEFINITIONS } from './data/conceptDefinitions';
 import { EXAM_TRICKS } from './data/examTricks';
 import { FINAL_EXAM_PROBLEMS } from './data/finalExamProblems';
 import { FORMULAS } from './data/formulas';
@@ -55,6 +57,8 @@ export default function App() {
     theme,
     toggleTheme,
     recordDrillOutcome,
+    recordConceptOutcome,
+    resetConceptProgress,
     recordTriggerResult,
     recordTrickOutcome,
     resetTrickProgress,
@@ -121,6 +125,11 @@ export default function App() {
     cloudSync.markTrickReset();
   }, [resetTrickProgress, cloudSync]);
 
+  const handleResetConceptProgress = useCallback(() => {
+    resetConceptProgress();
+    cloudSync.markConceptReset();
+  }, [resetConceptProgress, cloudSync]);
+
   const {
     config: aiConfig,
     isConfigured: isAiConfigured,
@@ -144,6 +153,14 @@ export default function App() {
         isMasteredFormula(storage.drill.items[item.id]),
       ).length,
     [allFormulas, storage.drill.items],
+  );
+
+  const conceptMasteredCount = useMemo(
+    () =>
+      CONCEPT_DEFINITIONS.filter((item) =>
+        isMasteredFormula(storage.concepts.items[item.id]),
+      ).length,
+    [storage.concepts.items],
   );
 
   const triggerCompletedCount = useMemo(
@@ -223,6 +240,8 @@ export default function App() {
       onSelectExamSubTab={setExamSubTab}
       theme={theme}
       onToggleTheme={toggleTheme}
+      conceptMasteredCount={conceptMasteredCount}
+      totalConcepts={CONCEPT_DEFINITIONS.length}
       masteredCount={masteredCount}
       totalFormulas={allFormulas.length}
       bestCombo={storage.drill.bestCombo}
@@ -287,6 +306,15 @@ export default function App() {
 
       {workspace === 'lab' ? (
         <>
+          {activeTab === 'concepts' && (
+            <ConceptView
+              concepts={CONCEPT_DEFINITIONS}
+              conceptItemsProgress={storage.concepts.items}
+              onRecordOutcome={recordConceptOutcome}
+              onResetProgress={handleResetConceptProgress}
+            />
+          )}
+
           {activeTab === 'drill' && (
             <DrillView
               formulas={allFormulas}

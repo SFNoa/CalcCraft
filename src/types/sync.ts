@@ -14,6 +14,7 @@ export type SyncStatus =
 export interface SyncMeta {
   drillResetAt?: number;
   trickResetAt?: number;
+  conceptsResetAt?: number;
   deletedCustomIds: Record<string, number>;
   deletedAiQuestionIds?: Record<string, number>;
 }

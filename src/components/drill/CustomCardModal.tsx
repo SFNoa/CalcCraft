@@ -30,6 +30,12 @@ interface CustomCardModalProps {
   onSave: (draft: CustomFormulaDraft, practiceNow: boolean) => void;
 }
 
+function toCoreFormulaCategory(cat: FormulaCategory): CoreFormulaCategory {
+  return FORMULA_CATEGORIES.some((item) => item.id === cat)
+    ? (cat as CoreFormulaCategory)
+    : 'trig_deriv';
+}
+
 export function CustomCardModal({
   open,
   scope = 'formula',
@@ -41,8 +47,8 @@ export function CustomCardModal({
   onSave,
 }: CustomCardModalProps) {
   const isTrickScope = scope === 'trick';
-  const [category, setCategory] = useState<CoreFormulaCategory>(
-    defaultCategory === 'exam_tricks' ? 'trig_deriv' : defaultCategory,
+  const [category, setCategory] = useState<CoreFormulaCategory>(() =>
+    toCoreFormulaCategory(defaultCategory),
   );
   const [trickTopic, setTrickTopic] = useState<TrickTopicTag>(defaultTrickTopic);
   const [title, setTitle] = useState('');
@@ -60,9 +66,7 @@ export function CustomCardModal({
 
   useEffect(() => {
     if (open) {
-      setCategory(
-        defaultCategory === 'exam_tricks' ? 'trig_deriv' : defaultCategory,
-      );
+      setCategory(toCoreFormulaCategory(defaultCategory));
       setTrickTopic(defaultTrickTopic);
       setTitle('');
       setPromptRaw('');

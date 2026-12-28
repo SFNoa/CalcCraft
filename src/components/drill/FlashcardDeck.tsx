@@ -11,7 +11,11 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { FORMULA_CATEGORIES, type FormulaItem } from '../../types/math';
+import {
+  CONCEPT_CATEGORIES,
+  FORMULA_CATEGORIES,
+  type FormulaItem,
+} from '../../types/math';
 import type { FormulaProgress } from '../../types/storage';
 import {
   computeNextSm2Schedule,
@@ -55,6 +59,7 @@ export function FlashcardDeck({
   const categoryLabel =
     item.trickTopic ??
     FORMULA_CATEGORIES.find((cat) => cat.id === item.category)?.shortLabel ??
+    CONCEPT_CATEGORIES.find((cat) => cat.id === item.category)?.shortLabel ??
     (item.category === 'exam_tricks' ? '秒杀技巧' : item.category);
   const mastery = progress?.mastery ?? 0;
   const weight = progress?.weight ?? DEFAULT_WEIGHT;
@@ -158,6 +163,12 @@ export function FlashcardDeck({
             <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
               <Sparkles className="h-3 w-3" />
               条件反射
+            </span>
+          )}
+          {item.cardKind === 'concept' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/12 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+              <Lightbulb className="h-3 w-3" />
+              基础定义
             </span>
           )}
           {item.isCustom && (

@@ -8,7 +8,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export type AppWorkspace = 'lab' | 'practice' | 'exam';
 
-export type AppTab = 'drill' | 'trigger' | 'sandbox';
+export type AppTab = 'concepts' | 'drill' | 'trigger' | 'sandbox';
 
 export type PracticeSubTab = 'bank' | 'mistakes';
 
@@ -61,6 +61,10 @@ export interface CalcCraftStorage {
     bestCombo: number;
     totalAnswered: number;
     totalCorrect: number;
+    items: Record<string, FormulaProgress>;
+  };
+  /** Foundational concept definition cards SM-2 mastery (isolated from pure-formula drill) */
+  concepts: {
     items: Record<string, FormulaProgress>;
   };
   trigger: {

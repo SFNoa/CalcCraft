@@ -365,6 +365,20 @@ export function sanitizeStorageSnapshot(
     Math.floor(clampNum(rawDrill.bestCombo, 0, 1_000_000, 0)),
   );
 
+  const rawConcepts =
+    obj.concepts && typeof obj.concepts === 'object'
+      ? (obj.concepts as Record<string, unknown>)
+      : {};
+  const rawConceptItems =
+    rawConcepts.items && typeof rawConcepts.items === 'object'
+      ? (rawConcepts.items as Record<string, unknown>)
+      : {};
+  const conceptItems: Record<string, FormulaProgress> = {};
+  for (const [id, entry] of Object.entries(rawConceptItems)) {
+    const clean = sanitizeFormulaProgress(entry);
+    if (clean) conceptItems[id] = clean;
+  }
+
   const rawTrigger =
     obj.trigger && typeof obj.trigger === 'object'
       ? (obj.trigger as Record<string, unknown>)
@@ -437,6 +451,9 @@ export function sanitizeStorageSnapshot(
       totalAnswered,
       totalCorrect,
       items,
+    },
+    concepts: {
+      items: conceptItems,
     },
     trigger: {
       records,
@@ -521,6 +538,10 @@ export function sanitizeSyncMeta(raw: unknown, now = Date.now()): SyncMeta {
     typeof obj.trickResetAt === 'number' && Number.isFinite(obj.trickResetAt) && obj.trickResetAt > 0
       ? Math.floor(obj.trickResetAt)
       : undefined;
+  const conceptsResetAt =
+    typeof obj.conceptsResetAt === 'number' && Number.isFinite(obj.conceptsResetAt) && obj.conceptsResetAt > 0
+      ? Math.floor(obj.conceptsResetAt)
+      : undefined;
 
   const deletedCustomIds: Record<string, number> = {};
   if (obj.deletedCustomIds && typeof obj.deletedCustomIds === 'object') {
@@ -553,6 +574,7 @@ export function sanitizeSyncMeta(raw: unknown, now = Date.now()): SyncMeta {
   return {
     ...(drillResetAt ? { drillResetAt } : {}),
     ...(trickResetAt ? { trickResetAt } : {}),
+    ...(conceptsResetAt ? { conceptsResetAt } : {}),
     deletedCustomIds,
     deletedAiQuestionIds,
   };
@@ -604,6 +626,8 @@ function latestReviewedAt(items: Record<string, FormulaProgress>): number {
 export function mergeSyncMeta(local: SyncMeta, remote: SyncMeta, now = Date.now()): SyncMeta {
   const drillResetAt = Math.max(local.drillResetAt ?? 0, remote.drillResetAt ?? 0) || undefined;
   const trickResetAt = Math.max(local.trickResetAt ?? 0, remote.trickResetAt ?? 0) || undefined;
+  const conceptsResetAt =
+    Math.max(local.conceptsResetAt ?? 0, remote.conceptsResetAt ?? 0) || undefined;
 
   const deletedCustomIds: Record<string, number> = {};
   const allDeletedIds = new Set([
@@ -635,6 +659,7 @@ export function mergeSyncMeta(local: SyncMeta, remote: SyncMeta, now = Date.now(
   return {
     ...(drillResetAt ? { drillResetAt } : {}),
     ...(trickResetAt ? { trickResetAt } : {}),
+    ...(conceptsResetAt ? { conceptsResetAt } : {}),
     deletedCustomIds,
     deletedAiQuestionIds,
   };
@@ -647,11 +672,17 @@ export function mergeCalcCraftStorage(
 ): CalcCraftStorage {
   const drillResetAt = mergedMeta.drillResetAt ?? 0;
   const trickResetAt = mergedMeta.trickResetAt ?? 0;
+  const conceptsResetAt = mergedMeta.conceptsResetAt ?? 0;
 
   const mergedDrillItems = mergeProgressMap(
     local.drill.items,
     remote.drill.items,
     drillResetAt,
+  );
+  const mergedConceptItems = mergeProgressMap(
+    local.concepts?.items ?? {},
+    remote.concepts?.items ?? {},
+    conceptsResetAt,
   );
   const mergedTrickItems = mergeProgressMap(
     local.trigger.trickItems,
@@ -890,6 +921,9 @@ export function mergeCalcCraftStorage(
       totalAnswered,
       totalCorrect,
       items: mergedDrillItems,
+    },
+    concepts: {
+      items: mergedConceptItems,
     },
     trigger: {
       records: triggerRecords,
