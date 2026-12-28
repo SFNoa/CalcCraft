@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calccraft-pwa-v6';
+const CACHE_NAME = 'calccraft-pwa-v7';
 const SHELL_URL = '/';
 const STATIC_PRECACHE_URLS = [
   '/manifest.webmanifest',
@@ -7,9 +7,10 @@ const STATIC_PRECACHE_URLS = [
   '/apple-touch-icon.png',
 ];
 
-const NAV_BG_TIMEOUT_MS = 4500;
-const NAV_COLD_TIMEOUT_MS = 7000;
-const ASSET_TIMEOUT_MS = 8000;
+const NAV_FAST_NETWORK_TIMEOUT_MS = 2200;
+const NAV_BG_TIMEOUT_MS = 10000;
+const NAV_COLD_TIMEOUT_MS = 8000;
+const ASSET_TIMEOUT_MS = 15000;
 
 function fetchWithTimeout(urlOrRequest, init, timeoutMs) {
   const controller = new AbortController();
@@ -21,8 +22,8 @@ function fetchWithTimeout(urlOrRequest, init, timeoutMs) {
 
 /**
  * Rebuilds a clean non-redirected Response (response.redirected === false).
- * Crucial for Chrome Service Workers: returning a Response with `redirected === true`
- * to a `mode: 'navigate'` request causes Chrome to abort with `ERR_FAILED`.
+ * Crucial for Chrome/Edge Service Workers: returning a Response with `redirected === true`
+ * to a `mode: 'navigate'` request causes Chromium to abort with `ERR_FAILED`.
  */
 async function createCleanHtmlResponse(response) {
   const body = await response.clone().arrayBuffer();
@@ -46,6 +47,11 @@ function extractCriticalAssetUrls(htmlText) {
     if (match[1]) urls.add(match[1]);
   }
   return Array.from(urls);
+}
+
+function extractMainScriptPath(htmlText) {
+  const match = htmlText.match(/src=["'](\/assets\/index-[^"'?#]+\.js)["']/i);
+  return match ? match[1] : null;
 }
 
 async function ensureCriticalAssetsCached(cache, assetUrls) {
@@ -95,14 +101,14 @@ async function precacheShellAndAssets(cache) {
   }
 }
 
-async function atomicBackgroundUpdate(cache, currentCachedResponse) {
+async function atomicBackgroundUpdate(cache, currentCachedResponse, clientScriptPath) {
   try {
     const freshRes = await fetchWithTimeout(
       SHELL_URL,
       { cache: 'no-cache' },
       NAV_BG_TIMEOUT_MS,
     );
-    if (!freshRes.ok) return;
+    if (!freshRes.ok) return false;
 
     const freshText = await freshRes.clone().text();
     const currentText = currentCachedResponse
@@ -111,19 +117,27 @@ async function atomicBackgroundUpdate(cache, currentCachedResponse) {
 
     const assetUrls = extractCriticalAssetUrls(freshText);
     const allAssetsReady = await ensureCriticalAssetsCached(cache, assetUrls);
-    if (!allAssetsReady) return;
+    if (!allAssetsReady) return false;
 
     const cleanHtml = await createCleanHtmlResponse(freshRes);
     await cache.put(SHELL_URL, cleanHtml);
 
-    if (currentText && freshText !== currentText) {
+    const freshScript = extractMainScriptPath(freshText);
+    const cachedChanged = Boolean(currentText && freshText !== currentText);
+    const differsFromClient = Boolean(
+      clientScriptPath && freshScript && freshScript !== clientScriptPath,
+    );
+
+    if (cachedChanged || differsFromClient) {
       const clients = await self.clients.matchAll({ type: 'window' });
       for (const client of clients) {
         client.postMessage({ type: 'CALCCRAFT_SW_UPDATED' });
       }
+      return true;
     }
+    return false;
   } catch {
-    // Offline or blocked network: keep existing cached shell silently
+    return false;
   }
 }
 
@@ -147,13 +161,47 @@ self.addEventListener('activate', (event) => {
             .map((key) => caches.delete(key)),
         ),
       )
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      .then(async () => {
+        const clients = await self.clients.matchAll({ type: 'window' });
+        for (const client of clients) {
+          client.postMessage({ type: 'CALCCRAFT_SW_UPDATED' });
+        }
+      }),
   );
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+  if (event.data.type === 'CALCCRAFT_CHECK_UPDATE') {
+    const clientScriptPath =
+      typeof event.data.currentScriptPath === 'string'
+        ? event.data.currentScriptPath
+        : null;
+    const sourceClient = event.source;
+
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(SHELL_URL);
+
+        // Immediately detect if cached shell already moved ahead of this running tab
+        if (cached && clientScriptPath) {
+          const cachedText = await cached.clone().text().catch(() => '');
+          const cachedScript = extractMainScriptPath(cachedText);
+          if (cachedScript && cachedScript !== clientScriptPath && sourceClient) {
+            sourceClient.postMessage({ type: 'CALCCRAFT_SW_UPDATED' });
+            return;
+          }
+        }
+
+        await atomicBackgroundUpdate(cache, cached, clientScriptPath);
+      })(),
+    );
   }
 });
 
@@ -173,25 +221,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: Cache-First (Stale-While-Revalidate) with clean non-redirected Response
+  // Navigation requests: fast Network-First (2.2s ceiling) with clean offline Cache fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
         const cached = await cache.match(SHELL_URL);
 
-        if (cached) {
-          event.waitUntil(atomicBackgroundUpdate(cache, cached));
-          // Defensive rebuild if any cached response were ever flagged redirected
-          return cached.redirected ? createCleanHtmlResponse(cached) : cached;
-        }
-
-        // Cold first visit (no cached shell yet): fetch '/' directly by URL string
+        // Try fresh network shell quickly so 1st refresh always gets latest version when online
         try {
           const fresh = await fetchWithTimeout(
             SHELL_URL,
             { cache: 'no-cache' },
-            NAV_COLD_TIMEOUT_MS,
+            cached ? NAV_FAST_NETWORK_TIMEOUT_MS : NAV_COLD_TIMEOUT_MS,
           );
           if (fresh.ok) {
             const htmlText = await fresh.clone().text().catch(() => '');
@@ -207,16 +249,22 @@ self.addEventListener('fetch', (event) => {
             );
             return cleanHtml;
           }
-          return fresh;
         } catch {
-          return new Response(
-            '离线模式：首次使用需联网打开一次 CalcCraft 以缓存本地资源，之后即可完全离线秒开。',
-            {
-              status: 503,
-              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-            },
-          );
+          // Offline, blocked, or slower than 2.2s: fall back immediately to cached shell
         }
+
+        if (cached) {
+          event.waitUntil(atomicBackgroundUpdate(cache, cached, null));
+          return cached.redirected ? createCleanHtmlResponse(cached) : cached;
+        }
+
+        return new Response(
+          '离线模式：首次使用需联网打开一次 CalcCraft 以缓存本地资源，之后即可完全离线秒开。',
+          {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          },
+        );
       })(),
     );
     return;

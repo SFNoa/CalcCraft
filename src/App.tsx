@@ -41,14 +41,53 @@ export default function App() {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
       return;
     }
+    const getCurrentScriptPath = (): string | null => {
+      const scripts = document.querySelectorAll('script[src]');
+      for (const s of scripts) {
+        const src = s.getAttribute('src');
+        if (src && src.includes('/assets/index-')) {
+          try {
+            return new URL(src, window.location.origin).pathname;
+          } catch {
+            return src;
+          }
+        }
+      }
+      return null;
+    };
+
+    const requestUpdateCheck = () => {
+      const currentScriptPath = getCurrentScriptPath();
+      if (navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({
+          type: 'CALCCRAFT_CHECK_UPDATE',
+          currentScriptPath,
+        });
+      }
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        reg?.update().catch(() => {});
+      }).catch(() => {});
+    };
+
     const handleSwMessage = (event: MessageEvent) => {
       if (event.data && event.data.type === 'CALCCRAFT_SW_UPDATED') {
         setSwUpdateAvailable(true);
       }
     };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        requestUpdateCheck();
+      }
+    };
+
     navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    document.addEventListener('visibilitychange', handleVisibility);
+    requestUpdateCheck();
+
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
