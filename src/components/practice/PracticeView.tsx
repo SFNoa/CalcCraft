@@ -1,4 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { FORMULAS } from '../../data/formulas';
+import type { ReviewOutcome } from '../../utils/weightedPicker';
+import { FlashcardDeck } from '../drill/FlashcardDeck';
+import { Activity, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookmarkCheck,
@@ -87,7 +90,7 @@ interface PracticeViewProps {
   ) => void;
   onRemoveDistilledInsight: (questionId: string, insightId: string) => void;
   onChangeReviewInterval: (hours: MistakeReviewIntervalHours) => void;
-  onJumpToLabFormula: () => void;
+  onRateFormula: (id: string, outcome: ReviewOutcome) => void;
   onJumpToLabTrick: () => void;
 }
 
@@ -161,7 +164,7 @@ export function PracticeView({
   onAddDistilledInsights,
   onRemoveDistilledInsight,
   onChangeReviewInterval,
-  onJumpToLabFormula,
+  onRateFormula,
   onJumpToLabTrick,
 }: PracticeViewProps) {
   const practiceRecords = storage.practice.records;
@@ -176,6 +179,13 @@ export function PracticeView({
 
   // Ephemeral AI-generated / variant questions (kept in memory until wrong or manually saved)
   const [ephemeralAiMap, setEphemeralAiMap] = useState<Record<string, PracticeQuestion>>({});
+  const formulaDialog = useRef<HTMLDialogElement>(null);
+  const [formulaId, setFormulaId] = useState<string | null>(null);
+  const linkedFormula = FORMULAS.find(item => item.id === formulaId);
+  const openFormula = (id: string) => {
+    setFormulaId(id);
+    formulaDialog.current?.showModal();
+  };
   const [session, setSession] = useState<ActiveSession | null>(null);
 
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -323,6 +333,7 @@ export function PracticeView({
   ) => {
     if (ids.length === 0) return;
     setVariantError(null);
+    onChangeSubTab(returnTab);
     setSession({
       label,
       queueIds: ids,
@@ -401,9 +412,33 @@ export function PracticeView({
     : null;
 
   return (
-    <div className="space-y-5">
+    <div className="cc-practice space-y-5">
+      <dialog
+        className="cc-linked"
+        ref={formulaDialog}
+        aria-label="关联公式速练"
+        onClose={() => setFormulaId(null)}
+      >
+        <div className="flex items-center justify-between gap-2 p-3">
+          <strong>关联公式速练</strong>
+          <button type="button" className="cc-disclosure" onClick={() => formulaDialog.current?.close()}>
+            返回练习
+          </button>
+        </div>
+        {linkedFormula && (
+          <FlashcardDeck
+            key={linkedFormula.id}
+            item={linkedFormula}
+            progress={storage.drill.items[linkedFormula.id]}
+            keyboardEnabled={false}
+            onRate={onRateFormula}
+            nextLabel="记住了，返回练习"
+            onNext={() => formulaDialog.current?.close()}
+          />
+        )}
+      </dialog>
       {variantError && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
           <div className="flex items-center gap-2">
             <XCircle className="h-4 w-4 shrink-0" />
             <span>{variantError}</span>
@@ -419,96 +454,99 @@ export function PracticeView({
       )}
 
       {/* Focused Question Practice Session View */}
-      {session && currentQuestion ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const backTab = session.returnTab;
-                  setSession(null);
-                  onChangeSubTab(backTab);
-                }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 dark:text-slate-200 dark:hover:text-emerald-300 cursor-pointer"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>返回列表</span>
-              </button>
-              <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
-                {session.label}
-              </span>
-            </div>
+      {session && currentQuestion && (
+        <Activity mode={session.returnTab === activeSubTab ? 'visible' : 'hidden'}>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const backTab = session.returnTab;
+                    setSession(null);
+                    onChangeSubTab(backTab);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 dark:text-slate-200 dark:hover:text-emerald-300 cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span>返回列表</span>
+                </button>
+                <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                  {session.label}
+                </span>
+              </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-lg bg-emerald-500/12 px-2.5 py-1 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                {session.index + 1} / {session.queueIds.length}
-              </span>
-              <button
-                type="button"
-                disabled={session.index <= 0}
-                onClick={() =>
-                  setSession((prev) =>
-                    prev && prev.index > 0 ? { ...prev, index: prev.index - 1 } : prev,
-                  )
-                }
-                aria-label="上一题"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                disabled={session.index >= session.queueIds.length - 1}
-                onClick={() =>
-                  setSession((prev) =>
-                    prev && prev.index < prev.queueIds.length - 1
-                      ? { ...prev, index: prev.index + 1 }
-                      : prev,
-                  )
-                }
-                aria-label="下一题"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-
-          <PracticeQuestionCard
-            key={currentQuestion.id}
-            question={currentQuestion}
-            record={practiceRecords[currentQuestion.id]}
-            isSavedAiQuestion={savedAiIdSet.has(currentQuestion.id)}
-            reviewIntervalHours={reviewIntervalHours}
-            aiConfig={aiConfig}
-            isAiConfigured={isAiConfigured}
-            variantBusy={generatingVariantForId === currentQuestion.id}
-            onOpenAiSettings={() => setAiModalOpen(true)}
-            onRecordAttempt={onRecordAttempt}
-            onToggleBookmark={onToggleBookmark}
-            onSaveAiQuestion={onSaveAiQuestion}
-            onUpdateMistakeMeta={onUpdateMistakeMeta}
-            onAddDistilledInsights={onAddDistilledInsights}
-            onRemoveDistilledInsight={onRemoveDistilledInsight}
-            onGenerateVariant={(q, rec) => void handleGenerateVariant(q, rec)}
-            onJumpToLabFormula={onJumpToLabFormula}
-            onJumpToLabTrick={onJumpToLabTrick}
-            onNextQuestion={
-              session.index < session.queueIds.length - 1
-                ? () =>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="rounded-lg bg-emerald-500/12 px-2.5 py-1 font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  {session.index + 1} / {session.queueIds.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={session.index <= 0}
+                  onClick={() =>
                     setSession((prev) =>
-                      prev ? { ...prev, index: prev.index + 1 } : prev,
+                      prev && prev.index > 0 ? { ...prev, index: prev.index - 1 } : prev,
                     )
-                : undefined
-            }
-          />
-        </div>
-      ) : (
+                  }
+                  aria-label="上一题"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={session.index >= session.queueIds.length - 1}
+                  onClick={() =>
+                    setSession((prev) =>
+                      prev && prev.index < prev.queueIds.length - 1
+                        ? { ...prev, index: prev.index + 1 }
+                        : prev,
+                    )
+                  }
+                  aria-label="下一题"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <PracticeQuestionCard
+              key={currentQuestion.id}
+              question={currentQuestion}
+              record={practiceRecords[currentQuestion.id]}
+              isSavedAiQuestion={savedAiIdSet.has(currentQuestion.id)}
+              reviewIntervalHours={reviewIntervalHours}
+              aiConfig={aiConfig}
+              isAiConfigured={isAiConfigured}
+              variantBusy={generatingVariantForId === currentQuestion.id}
+              onOpenAiSettings={() => setAiModalOpen(true)}
+              onRecordAttempt={onRecordAttempt}
+              onToggleBookmark={onToggleBookmark}
+              onSaveAiQuestion={onSaveAiQuestion}
+              onUpdateMistakeMeta={onUpdateMistakeMeta}
+              onAddDistilledInsights={onAddDistilledInsights}
+              onRemoveDistilledInsight={onRemoveDistilledInsight}
+              onGenerateVariant={(q, rec) => void handleGenerateVariant(q, rec)}
+              onJumpToLabFormula={openFormula}
+              onJumpToLabTrick={onJumpToLabTrick}
+              onNextQuestion={
+                session.index < session.queueIds.length - 1
+                  ? () =>
+                      setSession((prev) =>
+                        prev ? { ...prev, index: prev.index + 1 } : prev,
+                      )
+                  : undefined
+              }
+            />
+          </div>
+        </Activity>
+      )}
+      {(!session || !currentQuestion || session.returnTab !== activeSubTab) && (
         <>
           {/* Top Sub-Tab Bar + AI Autonomous Question Generator CTA */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl bg-[var(--bg-surface)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]">
+            <div className="hidden sm:inline-flex rounded-xl bg-[var(--bg-surface)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]">
               <button
                 type="button"
                 onClick={() => onChangeSubTab('bank')}
@@ -548,29 +586,40 @@ export function PracticeView({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openGenerator(null)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:opacity-95 cursor-pointer"
-              >
-                <Wand2 className="h-3.5 w-3.5" />
-                <span>AI 自主命题</span>
-              </button>
-              <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline">
-                已攻克{' '}
-                <strong className="font-mono text-emerald-600 dark:text-emerald-400">
-                  {completedCorrectCount}/{allBankQuestions.length}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setAiModalOpen(true)}
-                className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
-              >
-                AI / 识图设置
-              </button>
-            </div>
+            <details className="cc-fold">
+              <summary>AI 出题与设置</summary>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openGenerator(null)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 transition hover:opacity-95 cursor-pointer"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  <span>AI 自主命题</span>
+                </button>
+                <span className="hidden text-xs text-slate-500 dark:text-slate-400 sm:inline">
+                  已攻克{' '}
+                  <strong className="font-mono text-emerald-600 dark:text-emerald-400">
+                    {completedCorrectCount}/{allBankQuestions.length}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAiModalOpen(true)}
+                  className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                >
+                  AI / 识图设置
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openGenerator({ mode: 'targeted' })}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300 cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>AI 错题变式</span>
+                </button>
+              </div>
+            </details>
           </div>
 
           {activeSubTab === 'mistakes' ? (
@@ -579,6 +628,7 @@ export function PracticeView({
               records={practiceRecords}
               reviewIntervalHours={reviewIntervalHours}
               generatingVariantForId={generatingVariantForId}
+              onOpenBank={() => { setSelectedTopic(null); setOnlySavedAi(false); onChangeSubTab('bank'); }}
               onChangeReviewInterval={onChangeReviewInterval}
               onStartMistakeDrill={(ids, label) => startSession(ids, label, 0, 'mistakes')}
               onOpenQuestion={(id) => startSession([id], '错题重做 / 复测', 0, 'mistakes')}
@@ -586,7 +636,7 @@ export function PracticeView({
               onOpenAiTargetedGenerator={() => openGenerator({ mode: 'targeted' })}
               onDeleteAiQuestion={onDeleteAiQuestion}
               onUpdateMistakeMeta={onUpdateMistakeMeta}
-              onJumpToLabFormula={onJumpToLabFormula}
+              onJumpToLabFormula={openFormula}
               onJumpToLabTrick={onJumpToLabTrick}
             />
           ) : selectedTopicMeta || onlySavedAi ? (
@@ -631,7 +681,7 @@ export function PracticeView({
                           </span>
                         )}
                       </div>
-                      <h2 className="mt-1 truncate text-base font-bold text-slate-900 dark:text-slate-100">
+                      <h2 className="mt-1 break-words text-base font-bold text-slate-900 dark:text-slate-100">
                         {selectedTopicMeta
                           ? selectedTopicMeta.section.label
                           : `AI 收藏/错题题单（${savedAiQuestions.length} 题）`}
@@ -834,7 +884,7 @@ export function PracticeView({
                                 </span>
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <h3 className="truncate text-sm font-bold text-slate-900 group-hover:text-emerald-700 dark:text-slate-100 dark:group-hover:text-emerald-300">
+                                    <h3 className="break-words text-sm font-bold text-slate-900 group-hover:text-emerald-700 dark:text-slate-100 dark:group-hover:text-emerald-300">
                                       {q.title}
                                     </h3>
                                     <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
@@ -907,11 +957,11 @@ export function PracticeView({
             /* ============================================================= */
             <div className="space-y-4">
               {/* Intuition Lab Linkage + AI Targeted Generation Hero Banner */}
-              <div className="cc-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/25 bg-gradient-to-r from-indigo-500/[0.08] via-emerald-500/[0.05] to-transparent p-4">
+              <div className="cc-bank-head flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300">
                     <FlaskConical className="h-4 w-4" />
-                    <span>薄弱定向巩固 · AI 靶向自主命题</span>
+                    <span>{weakRec.questionIds.length ? '薄弱项练习' : '按专题练习'}</span>
                   </div>
                   {weakRec.questionIds.length > 0 ? (
                     <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
@@ -927,42 +977,32 @@ export function PracticeView({
                       <strong className="font-mono text-emerald-700 dark:text-emerald-300">
                         {weakRec.questionIds.length}
                       </strong>{' '}
-                      道关联题；也可点右侧让 AI 读取全站错题定制新题！
+                      道关联题。
                     </p>
                   ) : (
                     <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                      教材 4 章 19 个核心专题均按真实考试题型与考频配齐，点击任意专题即可查看并成组刷题，亦可随时召唤 AI 按本节或错题本出新题。
+                      选择章节和专题，或直接随机练习。
                     </p>
                   )}
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {weakRec.questionIds.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        startSession(
-                          weakRec.questionIds,
-                          '直觉实验室薄弱定向巩固',
-                          0,
-                          'bank',
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 cursor-pointer"
-                    >
-                      <Target className="h-3.5 w-3.5" />
-                      <span>定向刷 {weakRec.questionIds.length} 题</span>
-                    </button>
-                  )}
+                {weakRec.questionIds.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => openGenerator({ mode: 'targeted' })}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-[var(--bg-surface)] px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300 cursor-pointer"
+                    onClick={() =>
+                      startSession(
+                        weakRec.questionIds,
+                        '直觉实验室薄弱定向巩固',
+                        0,
+                        'bank',
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-500 cursor-pointer"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>错题靶向出新题</span>
+                    <Target className="h-3.5 w-3.5" />
+                    <span>定向刷 {weakRec.questionIds.length} 题</span>
                   </button>
-                </div>
+                )}
               </div>
 
               {/* Chapter Switcher + Quick Start Bar */}
@@ -1021,6 +1061,7 @@ export function PracticeView({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    data-primary={!weakRec.questionIds.length}
                     disabled={detailBaseQuestions.length === 0}
                     onClick={() =>
                       startShuffledSession(
@@ -1033,7 +1074,7 @@ export function PracticeView({
                     className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-emerald-400 hover:text-emerald-700 disabled:opacity-45 dark:text-slate-200 cursor-pointer"
                   >
                     <Shuffle className="h-3.5 w-3.5" />
-                    <span>乱序刷 ({detailBaseQuestions.length})</span>
+                    <span>随机练习 ({detailBaseQuestions.length})</span>
                   </button>
                 </div>
               </div>

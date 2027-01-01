@@ -12,7 +12,7 @@ import {
   type SnippetSlot,
 } from '../../utils/mathSnippets';
 import { AiMathText } from '../common/AiMathText';
-import { MathFormula } from '../common/MathFormula';
+import { MathFormula, scrollFormula } from '../common/MathFormula';
 
 interface MathIdeEditorProps {
   /** 'formula' for Fill-in-the-blank pure expressions; 'mixed' for Written Chinese + LaTeX */
@@ -274,6 +274,7 @@ export function MathIdeEditor({
           <button
             key={item.id}
             type="button"
+            onKeyDown={scrollFormula}
             disabled={disabled}
             onMouseDown={(e) => {
               // Keep textarea focus & selection intact on desktop click
@@ -343,6 +344,7 @@ export function MathIdeEditor({
                   <button
                     key={item.id}
                     type="button"
+                    onKeyDown={scrollFormula}
                     role="option"
                     aria-selected={active}
                     onMouseDown={(e) => e.preventDefault()}

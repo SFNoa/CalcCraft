@@ -12,7 +12,7 @@ import {
   worldToScreen,
   type Viewport,
 } from '../../utils/canvasCoords';
-import { MathFormula } from '../common/MathFormula';
+import { MathFormula, scrollFormula } from '../common/MathFormula';
 
 interface TaylorCanvasProps {
   theme: ThemeMode;
@@ -389,6 +389,7 @@ export function TaylorCanvas({ theme }: TaylorCanvasProps) {
                     <button
                       key={item.id}
                       type="button"
+                      onKeyDown={scrollFormula}
                       onClick={() => {
                         setIsPlaying(false);
                         setTargetId(item.id);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useId, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -130,6 +130,7 @@ export function QuizCard({
   onAnswer,
   onNext,
 }: QuizCardProps) {
+  const choiceId = useId();
   const [options] = useState<QuizOption[]>(() =>
     buildQuizOptions(item, fallbackPool),
   );
@@ -137,6 +138,13 @@ export function QuizCard({
   const answeredRef = useRef(false);
   const onNextRef = useRef(onNext);
   onNextRef.current = onNext;
+  // Each question mounts with a fresh key. Timer and manual events can overlap.
+  const advanced = useRef(false);
+  const advance = useCallback(() => {
+    if (advanced.current) return;
+    advanced.current = true;
+    onNextRef.current();
+  }, []);
 
   const categoryLabel =
     item.trickTopic ??
@@ -176,10 +184,10 @@ export function QuizCard({
       return;
     }
     const timerId = window.setTimeout(() => {
-      onNextRef.current();
+      advance();
     }, 650);
     return () => window.clearTimeout(timerId);
-  }, [isAnswered, isCorrect, autoAdvanceOnCorrect]);
+  }, [isAnswered, isCorrect, autoAdvanceOnCorrect, advance]);
 
   useEffect(() => {
     if (!keyboardEnabled) {
@@ -194,7 +202,9 @@ export function QuizCard({
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' ||
+        (target.closest('summary, a, select, [role=math]') ||
+          (target.closest('button') && (event.key === ' ' || event.key === 'Enter')) ||
+          target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
@@ -208,56 +218,56 @@ export function QuizCard({
         }
       } else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        onNextRef.current();
+        advance();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [keyboardEnabled, isAnswered, options.length, handleSelect]);
+  }, [keyboardEnabled, isAnswered, options.length, handleSelect, advance]);
 
   return (
-    <div className="cc-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
+    <div className="cc-card cc-study rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
       {/* Card Top Meta Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="cc-quiz-meta flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+          <span className="cc-meta-category">
             {categoryLabel}
           </span>
-          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+          <span className="cc-question-title">
             {item.title}
           </span>
           {item.cardKind === 'spot_error' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/12 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+            <span className="cc-meta-label">
               <ShieldAlert className="h-3 w-3" />
               考场找茬
             </span>
           )}
           {item.cardKind === 'reflex' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+            <span className="cc-meta-label">
               <Sparkles className="h-3 w-3" />
               条件反射
             </span>
           )}
           {item.cardKind === 'concept' && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/12 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+            <span className="cc-meta-label">
               <Lightbulb className="h-3 w-3" />
               基础定义
             </span>
           )}
           {item.isCustom && (
-            <span className="rounded-full bg-violet-500/12 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+            <span className="cc-meta-label">
               自定义
             </span>
           )}
           {dueNow && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+            <span className="cc-meta-label cc-meta-due">
               <Clock className="h-3 w-3" />
               SM-2 到期
             </span>
           )}
           {weak && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/12 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            <span className="cc-meta-label">
               <RotateCcw className="h-3 w-3" />
               强化 ×{weight.toFixed(1)}
             </span>
@@ -291,13 +301,13 @@ export function QuizCard({
         )}
         {item.promptLead && item.promptLead.length > 0 && (
           <p
-            className={`cc-prose mx-auto max-w-2xl leading-7 text-slate-700 dark:text-slate-200 ${
+            className={`cc-prose cc-prompt-copy mx-auto max-w-2xl leading-7 text-slate-700 dark:text-slate-200 ${
               item.promptTex
                 ? 'mb-3 text-sm font-medium'
                 : 'text-base font-semibold sm:text-lg'
             }`}
           >
-            <RichMathText segments={item.promptLead} />
+            <RichMathText segments={item.promptLead} bindPunctuation />
           </p>
         )}
         {item.promptTex && (
@@ -332,50 +342,48 @@ export function QuizCard({
           }
 
           return (
-            <button
+            <div
               key={`${idx}-${opt.id}`}
-              type="button"
-              disabled={isAnswered}
-              onClick={() => handleSelect(idx)}
-              className={`cc-option-btn group relative flex min-h-[4.75rem] w-full gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+              className={`cc-choice cc-option-btn group relative flex min-h-[4.75rem] w-full gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
                 hasRichOptions ? 'items-start' : 'items-center'
               } ${isAnswered ? 'cursor-default' : 'cursor-pointer'} ${styleClasses}`}
             >
-              <span
+              <button
+                type="button"
+                className="cc-choice-action"
+                aria-label={`选项 ${idx + 1}${isAnswered && opt.isCorrect ? '，正确答案' : isSelected ? '，选择错误' : ''}`}
+                aria-describedby={`${choiceId}-${idx}`}
+                disabled={isAnswered}
+                onClick={() => handleSelect(idx)}
+              />
+              <span aria-hidden="true"
                 className={`cc-option-badge flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors ${
                   hasRichOptions ? 'mt-0.5' : ''
                 } ${badgeClasses}`}
               >
-                {idx + 1}
+                {isAnswered && opt.isCorrect ? (
+                  <CheckCircle2 aria-label="正确答案" className="size-4" />
+                ) : isSelected ? (
+                  <XCircle aria-label="选择错误" className="size-4" />
+                ) : idx + 1}
               </span>
               {opt.segments ? (
-                <div className="cc-prose min-w-0 flex-1 text-sm leading-7 text-slate-800 dark:text-slate-100">
+                <div id={`${choiceId}-${idx}`} className="cc-prose min-w-0 flex-1 text-sm leading-7 text-slate-800 dark:text-slate-100">
                   <RichMathText segments={opt.segments} />
                 </div>
               ) : (
-                <div className="min-w-0 flex-1 py-1 text-slate-900 dark:text-slate-100">
+                <div id={`${choiceId}-${idx}`} className="min-w-0 flex-1 py-1 text-slate-900 dark:text-slate-100">
                   <MathFormula tex={opt.tex ?? ''} fit />
                 </div>
               )}
-              {isAnswered && opt.isCorrect && (
-                <CheckCircle2
-                  className={`h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400 ${
-                    hasRichOptions ? 'mt-0.5' : ''
-                  }`}
-                />
-              )}
-              {isAnswered && isSelected && !opt.isCorrect && (
-                <XCircle
-                  className={`h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400 ${
-                    hasRichOptions ? 'mt-0.5' : ''
-                  }`}
-                />
-              )}
-            </button>
+            </div>
           );
         })}
       </div>
 
+      <span role="status" className="sr-only">
+        {isAnswered && (isCorrect ? '回答正确' : `回答错误，正确选项是 ${options.findIndex(opt => opt.isCorrect) + 1}`)}
+      </span>
       {/* Feedback & Mnemonic Area */}
       {!isAnswered ? (
         <div className="mt-4 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
@@ -396,7 +404,7 @@ export function QuizCard({
             </div>
             <button
               type="button"
-              onClick={() => onNextRef.current()}
+              onClick={advance}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 cursor-pointer"
             >
               <span>
@@ -455,7 +463,7 @@ export function QuizCard({
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => onNextRef.current()}
+              onClick={advance}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 cursor-pointer"
             >
               <span>

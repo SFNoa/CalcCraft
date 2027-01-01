@@ -37,6 +37,7 @@ interface FlashcardDeckProps {
   keyboardEnabled: boolean;
   onRate: (formulaId: string, outcome: ReviewOutcome) => void;
   onNext: () => void;
+  nextLabel?: string;
 }
 
 /**
@@ -49,6 +50,7 @@ export function FlashcardDeck({
   keyboardEnabled,
   onRate,
   onNext,
+  nextLabel = '记住了，下一张',
 }: FlashcardDeckProps) {
   const [phase, setPhase] = useState<FlashcardPhase>('front');
   const [lastOutcome, setLastOutcome] = useState<'wrong' | 'fuzzy' | null>(null);
@@ -107,7 +109,9 @@ export function FlashcardDeck({
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' ||
+        (target.closest('summary, a, select') ||
+          (target.closest('button') && (event.key === ' ' || event.key === 'Enter')) ||
+          target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
@@ -143,14 +147,14 @@ export function FlashcardDeck({
   }, [keyboardEnabled, phase, handleRate]);
 
   return (
-    <div className="cc-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
+    <div className="cc-card cc-study rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs sm:p-6">
       {/* Header Meta */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
             {categoryLabel}
           </span>
-          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+          <span className="cc-question-title">
             {item.title}
           </span>
           {item.cardKind === 'spot_error' && (
@@ -267,7 +271,7 @@ export function FlashcardDeck({
             </span>
           </div>
         ) : (
-          <div className="mt-6 border-t border-dashed border-[var(--border-strong)] pt-5">
+          <div className="cc-reveal mt-6 border-t border-dashed border-[var(--border-strong)] pt-5">
             <span className="mb-2 inline-block rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
               标准答案
             </span>
@@ -381,7 +385,7 @@ export function FlashcardDeck({
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 cursor-pointer"
             >
               <span>
-                记住了，下一张
+                {nextLabel}
                 <span className="desktop-only-hint"> (Space)</span>
               </span>
               <ArrowRight className="h-3.5 w-3.5" />

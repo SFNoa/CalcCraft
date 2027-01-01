@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { type KeyboardEvent, useLayoutEffect, useMemo, useRef } from 'react';
 import katex from 'katex';
 import {
   hasUnescapedDollar,
@@ -29,6 +29,23 @@ interface RenderResult {
   error: string | null;
 }
 
+export function scrollFormula(event: KeyboardEvent<HTMLElement>) {
+  const owner = event.currentTarget;
+  const box = owner.dataset.overflow ? owner : owner.querySelector<HTMLElement>('[role="math"][data-overflow]');
+  if (!box) return;
+  if (!box.dataset.overflow || event.altKey || event.ctrlKey || event.metaKey) return;
+  const step = Math.max(32, Math.floor(box.clientWidth / 3));
+  switch (event.key) {
+    case 'Home': box.scrollLeft = 0; break;
+    case 'End': box.scrollLeft = box.scrollWidth; break;
+    case 'ArrowLeft': box.scrollLeft -= step; break;
+    case 'ArrowRight': box.scrollLeft += step; break;
+    default: return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 export function MathFormula({
   tex,
   block = false,
@@ -39,6 +56,7 @@ export function MathFormula({
 }: MathFormulaProps) {
   const shouldFit = fit ?? block;
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const inlineRef = useRef<HTMLSpanElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
   const result = useMemo<RenderResult>(() => {
@@ -73,39 +91,29 @@ export function MathFormula({
   }, [tex, block]);
 
   useLayoutEffect(() => {
-    if (!shouldFit || result.error !== null) return;
-    const container = containerRef.current;
-    const content = contentRef.current;
+    if (result.error !== null) return;
+    const container = shouldFit ? containerRef.current : inlineRef.current;
+    const content = shouldFit ? contentRef.current : inlineRef.current;
+
     if (!container || !content) return;
 
     const fitFormula = () => {
-      // Reset to 100% synchronously to measure true unscaled width before paint
-      content.style.fontSize = '';
-      const available = container.clientWidth - 2;
+      if (shouldFit) content.style.fontSize = '';
+      const available = container.clientWidth;
       const natural = content.scrollWidth;
-
-      if (available <= 0 || natural <= 0) {
-        container.removeAttribute('data-overflow');
-        return;
+      if (shouldFit && available > 2 && natural > available - 2) {
+        const scale = Math.max(minScale, Math.floor(((available - 2) / natural) * 100) / 100);
+        content.style.fontSize = `${(scale * 100).toFixed(1)}%`;
       }
-
-      if (natural > available) {
-        const rawRatio = available / natural;
-        const clamped = Math.max(
-          minScale,
-          Math.floor(rawRatio * 100) / 100,
-        );
-        content.style.fontSize = `${(clamped * 100).toFixed(1)}%`;
-
-        // After scaling to floor, check if genuinely still wider than container
-        const scaledWidth = content.scrollWidth;
-        if (scaledWidth > available + 2) {
-          container.setAttribute('data-overflow', 'true');
-        } else {
-          container.removeAttribute('data-overflow');
-        }
+      if (available > 0 && container.scrollWidth > available) {
+        if (container.dataset.overflow) return;
+        container.dataset.overflow = 'true';
+        if (!container.closest('button, [role=button]')) container.tabIndex = 0;
+        container.setAttribute('aria-description', '公式可横向滚动，用左右方向键查看');
       } else {
         container.removeAttribute('data-overflow');
+        container.removeAttribute('tabindex');
+        container.removeAttribute('aria-description');
       }
     };
 
@@ -153,6 +161,7 @@ export function MathFormula({
     return (
       <div
         ref={containerRef}
+        onKeyDown={scrollFormula}
         role="math"
         aria-label={ariaLabel}
         className={`${block ? 'math-autofit-block' : 'math-autofit-inline'} ${className}`.trim()}
@@ -168,6 +177,8 @@ export function MathFormula({
 
   return (
     <span
+      ref={inlineRef}
+      onKeyDown={scrollFormula}
       role="math"
       aria-label={ariaLabel}
       className={`math-formula-inline ${className}`.trim()}

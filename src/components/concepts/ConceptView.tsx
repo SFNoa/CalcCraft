@@ -215,29 +215,19 @@ export function ConceptView({
   const hasAnyProgress = Object.keys(conceptItemsProgress).length > 0;
 
   return (
-    <div className="space-y-5">
-      {/* Top Hero / Quick Status Strip */}
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xs sm:p-5">
+    <div className="cc-stack flex flex-col gap-5">
+      <div className="cc-toolbar rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-teal-500/12 px-2.5 py-0.5 text-xs font-bold text-teal-700 dark:text-teal-300">
-                <Lightbulb className="h-3.5 w-3.5" />
-                <span>零基础救命打底</span>
-              </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                全 4 章核心定义 · 判定法则 · 易错红线（接入 SM-2 间隔重复）
-              </span>
-            </div>
-            <p className="mt-1.5 text-xs leading-5 text-slate-600 dark:text-slate-300">
-              基础薄弱建议先在<strong>「全表速览」</strong>扫一遍人话结论与口诀，再切到
-              <strong>「闪卡速判 / 四选一快答」</strong>把高频概念刷成条件反射。
-            </p>
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Lightbulb className="h-4 w-4 text-teal-600 dark:text-teal-300" />
+            核心概念与定义
+            <span className="text-xs font-normal text-[var(--text-secondary)]">共 4 章</span>
           </div>
 
           {/* 3-Way Mode Switcher */}
-          <div className="inline-flex rounded-xl bg-[var(--bg-canvas)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]">
+          <div className="cc-modes inline-flex rounded-xl bg-[var(--bg-canvas)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]">
             <button
+              aria-pressed={mode === 'browse'}
               type="button"
               onClick={() => setMode('browse')}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
@@ -250,6 +240,7 @@ export function ConceptView({
               <span>全表速览</span>
             </button>
             <button
+              aria-pressed={mode === 'flashcard'}
               type="button"
               onClick={() => {
                 setMode('flashcard');
@@ -267,6 +258,7 @@ export function ConceptView({
               <span>闪卡速判</span>
             </button>
             <button
+              aria-pressed={mode === 'quiz'}
               type="button"
               onClick={() => {
                 setMode('quiz');
@@ -298,8 +290,8 @@ export function ConceptView({
             <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--bg-canvas)] px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200">
               <Clock className="h-3.5 w-3.5 text-indigo-500" />
               <span>
-                本区待复习 <strong className="font-mono">{sm2Stats.dueCount + sm2Stats.unseenCount}</strong>
-                {sm2Stats.dueCount > 0 ? `（${sm2Stats.dueCount} 到期）` : ''}
+                本区 <strong className="cc-number" key={sm2Stats.dueCount}>{sm2Stats.dueCount}</strong> 到期 ·{' '}
+                <strong className="cc-number" key={`new-${sm2Stats.unseenCount}`}>{sm2Stats.unseenCount}</strong> 未学
               </span>
             </span>
             {weakCountInCategory > 0 && (
@@ -473,7 +465,7 @@ export function ConceptView({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xs transition hover:border-teal-500/40 sm:p-5"
+                  className="cc-definition rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-2xs transition hover:border-teal-500/40 sm:p-5"
                 >
                   {/* Card Header */}
                   <div className="flex flex-wrap items-start justify-between gap-2.5">

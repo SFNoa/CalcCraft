@@ -300,3 +300,26 @@ export interface FormulaItem {
   - **无损深合并（`syncMerge.ts`）**：保留各设备本地深浅色主题；公式/技巧熟练度按更高尝试次数与更新时间合并；母题取最小踩坑数、真题取最高分、模拟卷按 `id` 去重排序；借助 `drillResetAt` / `trickResetAt` 与 `deletedCustomIds` 墓碑避免已重置或已删除项复活。
   - **扫码配对与纯净分享**：`SyncModal` 生成 `#sync=<key>` 配对二维码，手机扫码进入页面后立即通过 `history.replaceState` 清除 URL 凭证并自动拉取合并；另提供一键复制纯净分享链接与离线 JSON 导出/导入兜底。
 - **PWA 真离线秒开与弱网韧性**：`public/manifest.webmanifest` + 生产环境 `public/sw.js`（`calccraft-pwa-v7`）：安装阶段直接拉取 `/`（避免 Cloudflare `/index.html` 307 重定向导致 `redirected: true` 被 Chrome 拦截为 `ERR_FAILED`）并原子预缓存其引用的核心 JS/CSS，且用干净无重定向 `Response` 落盘；页面导航采用 **2.2s 快速 Network-First（联网一次刷新即拿新版）+ 超时/断网自动回落本地缓存秒开 + 后台 10s 原子更新**，`App.tsx` 挂载及切回前台主动核对当前脚本哈希防错过更新通知，`/assets/*` 与 KaTeX 字体严格 Cache-First，`/api/*` 严格透传；云同步端配备 8s 超时降级离线、持久化 `lastSyncedFingerprint` 待传检测、窗口聚焦/重连/退避后台自动合并补同步，确保无网或连不上同步服务器时全站题库与国内直连 AI 助教照常秒开使用。
+
+## 10. 训练界面与验收
+- AppShell 使用按钮组和 aria-pressed 表达工作区选择，侧栏与移动底栏使用 aria-current。index.css 集中维护训练间距、字号、圆角、阴影、焦点和动效变量。
+- ConceptView 与 DrillView 复用 QuizCard 和 FlashcardDeck。分类覆盖率通过原生 progress 展示，统计仍由现有学习记录和 SM-2 队列派生。仅数字节点按值重新挂载，判题图标复用编号位，读屏通过 status 获取结果。减弱动画时禁用训练过渡。
+- [ui-qa/training/](./ui-qa/training/README.md) 保存独立测试环境截图与验收清单。无新增运行时包、存储字段或同步协议变更。
+
+## 11. 工作区状态与关联速练
+- App.tsx 使用 React Activity 保存公式、概念和专题练习的组件状态，隐藏期间断开副作用。PracticeView 使用同一机制在切换错题本与题库时保留当前题目。仅保留当前会话，不新增草稿存储或考试恢复逻辑。
+- PracticeQuestionCard 和 MistakeNotebook 传递内置公式 ID。PracticeView 从 FORMULAS 解析目标，以原生 dialog 内嵌 FlashcardDeck，评价复用 recordDrillOutcome。关闭对话框不切换工作区，独立的公式道场仍保留原题。
+- 手机 DrillView 的展开状态仅在组件内维护，桌面始终显示统计和筛选。练习工具和错因分析使用原生 details。ExamView 补充空筛选恢复与键盘题卡入口。
+- [ui-qa/round2/](./ui-qa/round2/README.md) 保存第二轮审查、同尺寸对照及隔离环境任务链。
+
+## 12. 错题操作、公式键盘与切题保护
+- MistakeNotebook 在调用原有 AI 删除回调之前通过 window.confirm 确认。取消时不调用删除或更新。普通题继续使用原有移出回调。
+- MathFormula 沿用 KaTeX HTML 与 MathML 输出、72% 默认缩放下限和 ResizeObserver。只有实际溢出的容器加入 Tab 顺序。index.css 用下方虚线取代渐隐遮罩。
+- QuizCard 以每题挂载周期内的 ref 保护下一题回调，按钮、键盘和 650 毫秒自动继续共用同一入口。未改变判题或排期。
+- [ui-qa/round3](./ui-qa/round3/README.md) 包含离线组件回调、合成记录与公式检查脚本，复用现有 Rolldown。
+
+## 13. 选择控件与数学内容分离
+QuizCard、PracticeQuestionCard、BattleStage 的 cc-choice 容器内，原生按钮 cc-choice-action 与选项内容同级，通过 useId 和 aria-describedby 关联。溢出公式在按钮命中范围上方独立滚动，禁用按钮不影响内容。ExamView 题卡也改用独立原生按钮。MathIdeEditor 与 TaylorCanvas 的预览仍由原按钮接收键盘事件，scrollFormula 负责转发横滚，预览公式不设置 tabindex。详见 [第四轮离线记录](./ui-qa/round3/README.md)。
+
+## 14. 快答题干排版
+QuizCard 仅对 promptLead 启用 RichMathText 的 bindPunctuation。cc-math-phrase 组合相邻标点与行内公式，保留 MathFormula 的局部滚动。公式道场的选择态仅由 cc-drill 内的 aria-pressed 样式控制。

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, RefreshCw, X } from 'lucide-react';
 import { AppShell } from './components/common/AppShell';
 import { SyncModal } from './components/common/SyncModal';
@@ -257,11 +257,6 @@ export default function App() {
     [storage.practice.records],
   );
 
-  const handleJumpToLabFormula = useCallback(() => {
-    setWorkspace('lab');
-    setActiveTab('drill');
-  }, []);
-
   const handleJumpToLabTrick = useCallback(() => {
     setWorkspace('lab');
     setActiveTab('trigger');
@@ -343,50 +338,27 @@ export default function App() {
         </div>
       )}
 
-      {workspace === 'lab' ? (
-        <>
-          {activeTab === 'concepts' && (
-            <ConceptView
-              concepts={CONCEPT_DEFINITIONS}
-              conceptItemsProgress={storage.concepts.items}
-              onRecordOutcome={recordConceptOutcome}
-              onResetProgress={handleResetConceptProgress}
-            />
-          )}
-
-          {activeTab === 'drill' && (
-            <DrillView
-              formulas={allFormulas}
-              drillState={storage.drill}
-              aiConfig={aiConfig}
-              isAiConfigured={isAiConfigured}
-              onRecordOutcome={recordDrillOutcome}
-              onAddCustomCard={addCustomCard}
-              onDeleteCustomCard={handleDeleteCustomCard}
-              onResetDrill={handleResetDrillProgress}
-            />
-          )}
-
-          {activeTab === 'trigger' && (
-            <TriggerView
-              records={storage.trigger.records}
-              tricks={allTricks}
-              trickItemsProgress={storage.trigger.trickItems}
-              aiConfig={aiConfig}
-              isAiConfigured={isAiConfigured}
-              onUpdateAiConfig={updateAiConfig}
-              onClearAiConfig={clearAiConfig}
-              onCompleteProblem={recordTriggerResult}
-              onRecordTrickOutcome={recordTrickOutcome}
-              onAddCustomTrick={addCustomCard}
-              onDeleteCustomTrick={handleDeleteCustomCard}
-              onResetTrickProgress={handleResetTrickProgress}
-            />
-          )}
-
-          {activeTab === 'sandbox' && <SandboxView theme={theme} />}
-        </>
-      ) : workspace === 'practice' ? (
+      <Activity mode={workspace === 'lab' && activeTab === 'drill' ? 'visible' : 'hidden'}>
+        <DrillView
+          formulas={allFormulas}
+          drillState={storage.drill}
+          aiConfig={aiConfig}
+          isAiConfigured={isAiConfigured}
+          onRecordOutcome={recordDrillOutcome}
+          onAddCustomCard={addCustomCard}
+          onDeleteCustomCard={handleDeleteCustomCard}
+          onResetDrill={handleResetDrillProgress}
+        />
+      </Activity>
+      <Activity mode={workspace === 'lab' && activeTab === 'concepts' ? 'visible' : 'hidden'}>
+        <ConceptView
+          concepts={CONCEPT_DEFINITIONS}
+          conceptItemsProgress={storage.concepts.items}
+          onRecordOutcome={recordConceptOutcome}
+          onResetProgress={handleResetConceptProgress}
+        />
+      </Activity>
+      <Activity mode={workspace === 'practice' ? 'visible' : 'hidden'}>
         <PracticeView
           storage={storage}
           activeSubTab={practiceSubTab}
@@ -403,10 +375,30 @@ export default function App() {
           onAddDistilledInsights={addPracticeDistilledInsights}
           onRemoveDistilledInsight={removePracticeDistilledInsight}
           onChangeReviewInterval={setPracticeReviewInterval}
-          onJumpToLabFormula={handleJumpToLabFormula}
+          onRateFormula={recordDrillOutcome}
           onJumpToLabTrick={handleJumpToLabTrick}
         />
-      ) : (
+      </Activity>
+      {workspace === 'lab' && activeTab === 'trigger' && (
+        <TriggerView
+          records={storage.trigger.records}
+          tricks={allTricks}
+          trickItemsProgress={storage.trigger.trickItems}
+          aiConfig={aiConfig}
+          isAiConfigured={isAiConfigured}
+          onUpdateAiConfig={updateAiConfig}
+          onClearAiConfig={clearAiConfig}
+          onCompleteProblem={recordTriggerResult}
+          onRecordTrickOutcome={recordTrickOutcome}
+          onAddCustomTrick={addCustomCard}
+          onDeleteCustomTrick={handleDeleteCustomCard}
+          onResetTrickProgress={handleResetTrickProgress}
+        />
+      )}
+      {workspace === 'lab' && activeTab === 'sandbox' && (
+        <SandboxView theme={theme} />
+      )}
+      {workspace === 'exam' && (
         <ExamView
           activeSubTab={examSubTab}
           onChangeSubTab={setExamSubTab}

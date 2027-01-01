@@ -5,6 +5,7 @@ import {
   BarChart3,
   CheckCircle2,
   Clock,
+  SlidersHorizontal,
   Flame,
   Layers,
   ListChecks,
@@ -72,6 +73,7 @@ export function DrillView({
   onDeleteCustomCard,
   onResetDrill,
 }: DrillViewProps) {
+  const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<DrillMode>('quiz');
   const [selectedCategory, setSelectedCategory] = useState<
     FormulaCategory | 'all'
@@ -233,6 +235,7 @@ export function DrillView({
         if (selectedCategory !== 'all' && created.category !== selectedCategory) {
           setSelectedCategory(created.category);
         }
+        setExpanded(false);
         setCurrentFormulaId(created.id);
         pushRecentId(created.id);
         setQuestionKey((k) => k + 1);
@@ -350,12 +353,29 @@ export function DrillView({
     selectedCategory === 'all' ? 'trig_deriv' : selectedCategory;
 
   return (
-    <div className="cc-stack flex flex-col gap-5">
+    <div className="cc-stack cc-drill flex flex-col gap-5" data-expanded={expanded}>
+      <div className="cc-compact sm:hidden">
+        <button
+          type="button"
+          className="cc-disclosure"
+          aria-expanded={expanded}
+          aria-controls="drill-stats drill-actions drill-categories"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <SlidersHorizontal size={16} />
+          {expanded ? '收起' : '分类与设置'}
+        </button>
+        <span>
+          {FORMULA_CATEGORIES.find(cat => cat.id === selectedCategory)?.shortLabel ?? '全部'}
+          {' · '}{weakOnly ? '薄弱专练' : sm2ScheduleMode ? '间隔复习' : '自由练习'}
+          {mode === 'quiz' && (autoAdvanceOnCorrect ? ' · 自动切题' : ' · 手动切题')}
+        </span>
+      </div>
       {/* Top KPI Stats Strip */}
-      <section className="cc-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section id="drill-stats" className="cc-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="cc-kpi-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>当前连击 Combo</span>
+            <span>当前连击</span>
             <Flame
               className={`h-4 w-4 ${
                 drillState.currentCombo >= 3
@@ -365,7 +385,7 @@ export function DrillView({
             />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span key={drillState.currentCombo} className="cc-number cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {drillState.currentCombo}
             </span>
             <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -380,7 +400,7 @@ export function DrillView({
             <Target className="h-4 w-4 text-emerald-500" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span key={overallAccuracy} className="cc-number cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {overallAccuracy !== null ? `${overallAccuracy}%` : '--'}
             </span>
             <span className="truncate text-xs text-slate-500 dark:text-slate-400">
@@ -397,7 +417,7 @@ export function DrillView({
             <Award className="h-4 w-4 text-indigo-500" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span key={totalMastered} className="cc-number cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {totalMastered}
             </span>
             <span className="truncate text-xs text-slate-500 dark:text-slate-400">
@@ -408,10 +428,10 @@ export function DrillView({
 
         <button
           type="button"
-          onClick={(e) => {
-            e.currentTarget.blur();
+          onClick={() => {
             handleToggleWeakOnly();
           }}
+          aria-pressed={weakOnly}
           className={`cc-kpi-card rounded-2xl border p-4 text-left shadow-xs transition cursor-pointer ${
             weakOnly
               ? 'border-amber-500/60 bg-amber-500/12 ring-1 ring-amber-500/30'
@@ -429,7 +449,7 @@ export function DrillView({
             />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <span key={totalWeakCount} className="cc-number cc-kpi-value font-mono text-2xl font-bold text-slate-900 dark:text-slate-100">
               {totalWeakCount}
             </span>
             <span className="truncate text-xs font-medium text-amber-700 dark:text-amber-300">
@@ -447,33 +467,25 @@ export function DrillView({
       <section className="cc-toolbar space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 shadow-xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {/* Mode Segmented Control */}
-          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
+          <div className="cc-modes inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1">
             <button
+              aria-pressed={mode === 'quiz'}
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
+              onClick={() => {
                 setMode('quiz');
               }}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:flex-initial cursor-pointer ${
-                mode === 'quiz'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-              }`}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:flex-initial cursor-pointer"
             >
               <ListChecks className="h-3.5 w-3.5" />
               <span>四选一快答</span>
             </button>
             <button
+              aria-pressed={mode === 'flashcard'}
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
+              onClick={() => {
                 setMode('flashcard');
               }}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:flex-initial cursor-pointer ${
-                mode === 'flashcard'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-              }`}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:flex-initial cursor-pointer"
             >
               <Layers className="h-3.5 w-3.5" />
               <span>闪卡速判</span>
@@ -481,11 +493,11 @@ export function DrillView({
           </div>
 
           {/* Right Action Controls */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div id="drill-actions" className="flex flex-wrap items-center gap-2">
             <button
+              aria-pressed={sm2ScheduleMode}
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
+              onClick={() => {
                 handleToggleSm2Mode();
               }}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
@@ -500,9 +512,9 @@ export function DrillView({
 
             {mode === 'quiz' && (
               <button
+                aria-pressed={autoAdvanceOnCorrect}
                 type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
+                onClick={() => {
                   setAutoAdvanceOnCorrect((v) => !v);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
@@ -518,8 +530,7 @@ export function DrillView({
 
             <button
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
+              onClick={() => {
                 setCustomModalOpen(true);
               }}
               className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/8 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/15 dark:text-indigo-300 cursor-pointer"
@@ -530,8 +541,7 @@ export function DrillView({
 
             <button
               type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
+              onClick={() => {
                 setDrawerOpen(true);
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-700 dark:text-slate-200 dark:hover:border-indigo-500/50 dark:hover:text-indigo-300 cursor-pointer"
@@ -543,11 +553,11 @@ export function DrillView({
         </div>
 
         {/* Category Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+        <div id="drill-categories" className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
           <button
+            aria-pressed={selectedCategory === 'all'}
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
+            onClick={() => {
               handleSelectCategory('all');
             }}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
@@ -569,9 +579,9 @@ export function DrillView({
             return (
               <button
                 key={cat.id}
+                aria-pressed={active}
                 type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
+                onClick={() => {
                   handleSelectCategory(cat.id);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
@@ -596,28 +606,14 @@ export function DrillView({
         </div>
 
         {/* Active Pool Coverage & SM-2 Queue Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>
-              SM-2 队列：
-              <strong className="font-mono text-amber-600 dark:text-amber-400">
-                {spacedStats.dueCount}
-              </strong>{' '}
-              到期 ·{' '}
-              <strong className="font-mono text-indigo-600 dark:text-indigo-400">
-                {spacedStats.unseenCount}
-              </strong>{' '}
-              未学 ·{' '}
-              <strong className="font-mono text-emerald-600 dark:text-emerald-400">
-                {activeCategoryMastered}/{activeCategoryItems.length}
-              </strong>{' '}
-              已掌握
-            </span>
-          </div>
+        <div className="cc-queue">
           <span>
-            到期卡按遗忘风险优先推送 · 已刷 {activeCategoryPracticed}/
-            {activeCategoryItems.length}
+            <strong className="cc-number text-amber-700 dark:text-amber-300" key={spacedStats.dueCount}>{spacedStats.dueCount}</strong> 到期 ·{' '}
+            <strong className="cc-number" key={`new-${spacedStats.unseenCount}`}>{spacedStats.unseenCount}</strong> 未学 ·{' '}
+            {activeCategoryMastered} 已掌握
           </span>
+          <span>已练 {activeCategoryPracticed}/{activeCategoryItems.length}</span>
+          <progress aria-label="当前分类已练卡片" value={activeCategoryPracticed} max={activeCategoryItems.length || 1} />
         </div>
       </section>
 

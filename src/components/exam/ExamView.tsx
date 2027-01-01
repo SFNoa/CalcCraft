@@ -828,56 +828,13 @@ export function ExamView({
   // View 4: Sub-Tab 'bank' — Authentic University Final-Exam Problem Hall
   // =========================================================================
   return (
-    <div className="space-y-5">
-      {/* Top 3 KPI Stats Strip */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs sm:p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>真题已通关</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
-              {completedCount}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              / {FINAL_EXAM_PROBLEMS.length} 道大题
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-xs sm:p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>累计最高得分</span>
-            <Award className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:text-2xl">
-              {bestTotalScore}
-            </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              / {maxTotalScore} 分
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onChangeSubTab('mock')}
-          className="col-span-2 rounded-2xl border border-amber-500/35 bg-amber-500/8 p-3.5 text-left shadow-xs transition hover:border-amber-500 hover:bg-amber-500/12 cursor-pointer sm:col-span-1 sm:p-4"
-        >
-          <div className="flex items-center justify-between text-xs text-amber-800 dark:text-amber-300">
-            <span>全真模拟小卷</span>
-            <Timer className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-          </div>
-          <div className="mt-2 flex items-baseline justify-between gap-1.5">
-            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {mockHistory.length > 0
-                ? `已考 ${mockHistory.length} 次`
-                : '抽题计时开考'}
-            </span>
-            <ArrowRight className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-          </div>
+    <div className="cc-exam space-y-4">
+      <section className="cc-exam-summary">
+        <span><CheckCircle2 size={16} /> 已通关 <strong>{completedCount}/{FINAL_EXAM_PROBLEMS.length}</strong></span>
+        <span><Award size={16} /> 最高总分 <strong>{bestTotalScore}/{maxTotalScore}</strong></span>
+        <button type="button" className="cc-disclosure" onClick={() => onChangeSubTab('mock')}>
+          <Timer size={16} /> 模拟小卷{mockHistory.length > 0 && ` · 已考 ${mockHistory.length} 次`}
+          <ArrowRight size={14} />
         </button>
       </section>
 
@@ -888,6 +845,7 @@ export function ExamView({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              aria-pressed={selectedYear === 'all'}
               onClick={() => setSelectedYear('all')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 selectedYear === 'all'
@@ -903,6 +861,7 @@ export function ExamView({
                 <button
                   key={yr.id}
                   type="button"
+                  aria-pressed={selectedYear === yr.id}
                   onClick={() => setSelectedYear(yr.id)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                     active
@@ -916,6 +875,7 @@ export function ExamView({
             })}
             <button
               type="button"
+              aria-pressed={selectedYear === 'classic'}
               onClick={() => setSelectedYear('classic')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 selectedYear === 'classic'
@@ -941,10 +901,10 @@ export function ExamView({
               <button
                 type="button"
                 onClick={() => startMockPaper('paper_2425')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-500 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-amber-500 cursor-pointer"
               >
                 <GraduationCap className="h-3.5 w-3.5" />
-                <span>开考最新 24–25 真题全卷</span>
+                <span>开始 24–25 全卷</span>
               </button>
             )}
 
@@ -976,6 +936,7 @@ export function ExamView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-pressed={selectedSection === 'all'}
             onClick={() => setSelectedSection('all')}
             className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
               selectedSection === 'all'
@@ -995,6 +956,7 @@ export function ExamView({
               <button
                 key={sec}
                 type="button"
+                aria-pressed={selectedSection === sec}
                 onClick={() => setSelectedSection(sec)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                   active
@@ -1011,6 +973,12 @@ export function ExamView({
 
       {/* Authentic Final-Exam Cards Grid */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {!filteredProblems.length && (
+          <div role="status" className="cc-empty col-span-full">
+            <h2>当前试卷没有这一题型</h2>
+            <button type="button" data-primary="true" onClick={() => setSelectedSection('all')}>查看全部题型</button>
+          </div>
+        )}
         {filteredProblems.map((problem) => {
           const rec = examRecords[problem.id];
           const cleared = Boolean(rec?.completed);
@@ -1019,9 +987,14 @@ export function ExamView({
           return (
             <article
               key={problem.id}
-              onClick={() => startSingleProblem(problem.id)}
-              className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs transition hover:border-amber-500/75 hover:shadow-sm"
+              className="cc-choice group flex cursor-pointer flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xs transition hover:border-amber-500/75 hover:shadow-sm"
             >
+              <button
+                type="button"
+                className="cc-choice-action"
+                aria-label={`开始演练：${problem.title}`}
+                onClick={() => startSingleProblem(problem.id)}
+              />
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">

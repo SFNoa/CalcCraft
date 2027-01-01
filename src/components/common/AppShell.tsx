@@ -261,14 +261,13 @@ export function AppShell({
         {/* Top-Level Peer Workspace Switcher: 直觉实验室 ⇄ 刷题练兵场 ⇄ 期末实战演练 */}
         <div className="border-b border-[var(--border-subtle)] p-3">
           <div
-            role="tablist"
+            role="group"
             aria-label="顶级学习空间切换"
-            className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-canvas)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]"
+            className="cc-workspaces grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-canvas)] p-1 ring-1 ring-inset ring-[var(--border-subtle)]"
           >
             <button
               type="button"
-              role="tab"
-              aria-selected={workspace === 'lab'}
+              aria-pressed={workspace === 'lab'}
               onClick={() => onSelectWorkspace('lab')}
               className={`flex flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-center transition cursor-pointer ${
                 workspace === 'lab'
@@ -291,8 +290,7 @@ export function AppShell({
 
             <button
               type="button"
-              role="tab"
-              aria-selected={workspace === 'practice'}
+              aria-pressed={workspace === 'practice'}
               onClick={() => onSelectWorkspace('practice')}
               className={`flex flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-center transition cursor-pointer ${
                 workspace === 'practice'
@@ -315,8 +313,7 @@ export function AppShell({
 
             <button
               type="button"
-              role="tab"
-              aria-selected={workspace === 'exam'}
+              aria-pressed={workspace === 'exam'}
               onClick={() => onSelectWorkspace('exam')}
               className={`flex flex-col items-center gap-1 rounded-lg px-1.5 py-2 text-center transition cursor-pointer ${
                 workspace === 'exam'
@@ -340,7 +337,7 @@ export function AppShell({
         </div>
 
         {/* Second-Level Module Navigation (scoped to active workspace) */}
-        <nav className="flex-1 space-y-1.5 px-3 py-4" aria-label="子模块导航">
+        <nav className="flex-1 overflow-y-auto space-y-1.5 px-3 py-4" aria-label="子模块导航">
           <div className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-slate-400 dark:text-slate-500">
             {workspace === 'lab'
               ? '直觉实验室 · 基础模块'
@@ -356,6 +353,7 @@ export function AppShell({
                 return (
                   <button
                     key={item.id}
+                    aria-current={isActive ? 'page' : undefined}
                     type="button"
                     onClick={() => onSelectTab(item.id)}
                     className={`group flex w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition cursor-pointer ${
@@ -368,7 +366,7 @@ export function AppShell({
                       className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                         isActive
                           ? 'bg-indigo-600 text-white shadow-xs shadow-indigo-600/30 dark:bg-indigo-500'
-                          : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/70 group-hover:text-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-slate-700 dark:group-hover:text-slate-200'
+                          : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -382,7 +380,7 @@ export function AppShell({
                           className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
                             isActive
                               ? 'bg-indigo-600/15 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200'
-                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                              : 'text-[var(--text-secondary)] tabular-nums'
                           }`}
                         >
                           {item.id === 'concepts'
@@ -408,6 +406,7 @@ export function AppShell({
                   return (
                     <button
                       key={item.id}
+                      aria-current={isActive ? 'page' : undefined}
                       type="button"
                       onClick={() => onSelectPracticeSubTab(item.id)}
                       className={`group flex w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition cursor-pointer ${
@@ -420,7 +419,7 @@ export function AppShell({
                         className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                           isActive
                             ? 'bg-emerald-600 text-white shadow-xs shadow-emerald-600/25'
-                            : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/70 group-hover:text-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-slate-700 dark:group-hover:text-slate-200'
+                            : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
                         }`}
                       >
                         <Icon className="h-4 w-4" />
@@ -436,7 +435,7 @@ export function AppShell({
                                 ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                                 : isActive
                                   ? 'bg-emerald-600/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-200'
-                                  : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                                  : 'text-[var(--text-secondary)] tabular-nums'
                             }`}
                           >
                             {item.id === 'bank'
@@ -457,6 +456,7 @@ export function AppShell({
                 return (
                   <button
                     key={item.id}
+                    aria-current={isActive ? 'page' : undefined}
                     type="button"
                     onClick={() => onSelectExamSubTab(item.id)}
                     className={`group flex w-full items-start gap-3 rounded-xl px-3.5 py-3 text-left transition cursor-pointer ${
@@ -469,7 +469,7 @@ export function AppShell({
                       className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                         isActive
                           ? 'bg-amber-600 text-white shadow-xs shadow-amber-600/25 dark:bg-amber-500 dark:text-slate-950'
-                          : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200/70 group-hover:text-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:group-hover:bg-slate-700 dark:group-hover:text-slate-200'
+                          : 'text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]'
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -483,7 +483,7 @@ export function AppShell({
                           className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
                             isActive
                               ? 'bg-amber-500/18 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200'
-                              : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                              : 'text-[var(--text-secondary)] tabular-nums'
                           }`}
                         >
                           {item.id === 'bank'
@@ -525,7 +525,7 @@ export function AppShell({
       </aside>
 
       {/* Mobile Top Header with Top-Level Workspace Toggle */}
-      <header className="cc-header-mobile sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-3 py-2.5 backdrop-blur-md lg:hidden">
+      <header className="cc-header-mobile sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 lg:hidden">
         <div className="flex shrink-0 items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-base font-serif italic text-white">
             ∫
@@ -535,9 +535,10 @@ export function AppShell({
           </span>
         </div>
 
-        <div className="inline-flex rounded-xl bg-[var(--bg-canvas)] p-0.5 ring-1 ring-inset ring-[var(--border-subtle)]">
+        <div role="group" aria-label="顶级学习空间切换" className="cc-workspaces inline-flex rounded-xl bg-[var(--bg-canvas)] p-0.5 ring-1 ring-inset ring-[var(--border-subtle)]">
           <button
             type="button"
+            aria-pressed={workspace === 'lab'}
             onClick={() => onSelectWorkspace('lab')}
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
               workspace === 'lab'
@@ -550,6 +551,7 @@ export function AppShell({
           </button>
           <button
             type="button"
+            aria-pressed={workspace === 'practice'}
             onClick={() => onSelectWorkspace('practice')}
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
               workspace === 'practice'
@@ -562,6 +564,7 @@ export function AppShell({
           </button>
           <button
             type="button"
+            aria-pressed={workspace === 'exam'}
             onClick={() => onSelectWorkspace('exam')}
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
               workspace === 'exam'
@@ -734,7 +737,7 @@ export function AppShell({
       {/* Mobile Bottom Sub-Navigation (adapts to active top-level workspace) */}
       <nav
         aria-label="移动端模块导航"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md lg:hidden"
+        className="cc-dock fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         {workspace === 'lab' ? (
@@ -745,6 +748,7 @@ export function AppShell({
               return (
                 <button
                   key={item.id}
+                  aria-current={isActive ? 'page' : undefined}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
                   className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-medium transition cursor-pointer ${
@@ -775,6 +779,7 @@ export function AppShell({
               return (
                 <button
                   key={item.id}
+                  aria-current={isActive ? 'page' : undefined}
                   type="button"
                   onClick={() => onSelectPracticeSubTab(item.id)}
                   className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-medium transition cursor-pointer ${
@@ -810,6 +815,7 @@ export function AppShell({
               return (
                 <button
                   key={item.id}
+                  aria-current={isActive ? 'page' : undefined}
                   type="button"
                   onClick={() => onSelectExamSubTab(item.id)}
                   className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-medium transition cursor-pointer ${

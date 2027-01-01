@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useId, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bookmark,
@@ -113,7 +113,7 @@ interface PracticeQuestionCardProps {
   ) => void;
   onRemoveDistilledInsight: (questionId: string, insightId: string) => void;
   onGenerateVariant?: (question: PracticeQuestion, record?: PracticeQuestionRecord) => void;
-  onJumpToLabFormula: () => void;
+  onJumpToLabFormula: (id: string) => void;
   onJumpToLabTrick: () => void;
   onNextQuestion?: () => void;
 }
@@ -167,6 +167,7 @@ export function PracticeQuestionCard({
   const preset = getPresetById(aiConfig.presetId);
 
   // Choice state
+  const choiceId = useId();
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
 
   // Fill & Written input state
@@ -716,7 +717,7 @@ export function PracticeQuestionCard({
                   <button
                     key={f.id}
                     type="button"
-                    onClick={onJumpToLabFormula}
+                    onClick={() => onJumpToLabFormula(f.id)}
                     className="rounded-full border border-indigo-500/25 bg-indigo-500/8 px-2.5 py-0.5 font-medium text-indigo-700 transition hover:bg-indigo-500/18 dark:text-indigo-300 cursor-pointer"
                   >
                     公式 · {f.title}
@@ -789,16 +790,21 @@ export function PracticeQuestionCard({
             }
 
             return (
-              <button
+              <div
                 key={opt.label}
-                type="button"
-                disabled={revealed}
-                onClick={() => handleSelectChoice(idx)}
-                className={`cc-option-btn flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${cardStyle} ${
+                className={`cc-choice cc-option-btn flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${cardStyle} ${
                   revealed ? 'cursor-default' : 'cursor-pointer'
                 }`}
               >
-                <span
+                <button
+                  type="button"
+                  className="cc-choice-action"
+                  aria-label={`选项 ${opt.label}${revealed && isCorrect ? '，正确答案' : isPicked ? '，选择错误' : ''}`}
+                  aria-describedby={`${choiceId}-${idx}`}
+                  disabled={revealed}
+                  onClick={() => handleSelectChoice(idx)}
+                />
+                <span aria-hidden="true"
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
                     revealed && isCorrect
                       ? 'bg-emerald-600 text-white'
@@ -807,9 +813,13 @@ export function PracticeQuestionCard({
                         : 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
-                  {opt.label}
+                  {revealed && isCorrect ? (
+                    <CheckCircle2 aria-label={`${opt.label} 正确答案`} className="size-4" />
+                  ) : isPicked ? (
+                    <XCircle aria-label={`${opt.label} 选择错误`} className="size-4" />
+                  ) : opt.label}
                 </span>
-                <div className="min-w-0 flex-1 space-y-1 text-sm leading-relaxed">
+                <div id={`${choiceId}-${idx}`} className="min-w-0 flex-1 space-y-1 text-sm leading-relaxed">
                   {opt.segments.length > 0 && <RichMathText segments={opt.segments} />}
                   {opt.formulaTex && (
                     <div className="pt-0.5">
@@ -817,13 +827,7 @@ export function PracticeQuestionCard({
                     </div>
                   )}
                 </div>
-                {revealed && isCorrect && (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                )}
-                {revealed && isPicked && !isCorrect && (
-                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                )}
-              </button>
+              </div>
             );
           })}
         </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useId, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -83,6 +83,7 @@ export function BattleStage({
   onStepCleared,
   onAdvance,
 }: BattleStageProps) {
+  const choiceId = useId();
   const [options] = useState<TriggerOption[]>(() => shuffleArray(step.options));
   const [wrongIds, setWrongIds] = useState<string[]>([]);
   const [activePitfall, setActivePitfall] = useState<TriggerOption | null>(null);
@@ -292,7 +293,9 @@ export function BattleStage({
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' ||
+        (target.closest('[role=math]') ||
+          (target.closest('button') && (event.key === 'Enter' || event.key === ' ')) ||
+          target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
@@ -429,25 +432,27 @@ export function BattleStage({
               }
 
               return (
-                <button
+                <div
                   key={opt.id}
-                  type="button"
-                  disabled={isDisabled}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    handleChooseOption(opt);
-                  }}
-                  className={`cc-option-btn flex w-full items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${
+                  className={`cc-choice cc-option-btn flex w-full items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${
                     isDisabled ? 'cursor-default' : 'cursor-pointer'
                   } ${cardClass}`}
                 >
-                  <span
+                  <button
+                    type="button"
+                    className="cc-choice-action"
+                    aria-label={`选项 ${idx + 1}${isChosenCorrect ? '，正确答案' : isTriedWrong ? '，选择错误' : ''}`}
+                    aria-describedby={`${choiceId}-${idx}`}
+                    disabled={isDisabled}
+                    onClick={() => handleChooseOption(opt)}
+                  />
+                  <span aria-hidden="true"
                     className={`cc-option-badge mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-mono text-xs font-bold transition-colors ${badgeClass}`}
                   >
                     {idx + 1}
                   </span>
 
-                  <div className="min-w-0 flex-1 space-y-1.5">
+                  <div id={`${choiceId}-${idx}`} className="min-w-0 flex-1 space-y-1.5">
                     <div className="cc-prose text-sm leading-7 text-slate-800 dark:text-slate-100">
                       <RichMathText segments={opt.label} />
                     </div>
@@ -467,7 +472,7 @@ export function BattleStage({
                       <span>已踩坑</span>
                     </span>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
